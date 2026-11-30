@@ -154,6 +154,22 @@ class AdminService {
     return this.prisma.business.update({ where: { id }, data: { paidUntil }, select: { id: true, name: true, status: true, paidUntil: true } });
   }
 
+  /** Pagos de UN establecimiento (el del token); no expone datos de otros ni del plan interno. */
+  async listBusinessPayments(businessId: string) {
+    const LIMIT = 200;
+    const [items, agg] = await Promise.all([
+      this.prisma.payment.findMany({
+        where: { businessId },
+        orderBy: { createdAt: 'desc' },
+        take: LIMIT,
+        select: { id: true, plan: true, amount: true, days: true, paidUntil: true, createdAt: true },
+      }),
+      this.prisma.payment.aggregate({ where: { businessId }, _count: { _all: true }, _sum: { amount: true } }),
+    ]);
+    // count y total cubren TODOS los pagos; items trae solo los mas recientes (limit)
+    return { items, count: agg._count._all, total: agg._sum.amount ?? 0, limit: LIMIT };
+  }
+
   listPayments() {
     return this.prisma.payment.findMany({ orderBy: { createdAt: 'desc' }, take: 500, include: { business: { select: { name: true } } } });
   }
@@ -410,6 +426,7 @@ class SuperController {
   @Patch('plans/:id') editPlan(@Param('id') id: string, @Body() b: PlanDto) { return this.s.updatePlan(id, b); }
   @Delete('plans/:id') removePlan(@Param('id') id: string) { return this.s.deletePlan(id); }
   @Get('payments') payments() { return this.s.listPayments(); }
+  @Get('businesses/:id/payments') businessPayments(@Param('id') id: string) { return this.s.listBusinessPayments(id); }
   @Delete('businesses/:id') remove(@Param('id') id: string) { return this.s.deleteBusiness(id); }
   @Patch('businesses/:id/status') status(@Param('id') id: string, @Body() b: StatusDto) { return this.s.setBusinessStatus(id, b.active); }
 }
@@ -430,6 +447,7 @@ class AdminController {
   @Get('staff') staff(@CurrentUser() u: AuthUser) { return this.s.listStaff(u.businessId!); }
   @Post('staff') addDj(@CurrentUser() u: AuthUser, @Body() dto: CreateStaffDto) { return this.s.createDj(u.businessId!, dto); }
   @Patch('staff/:id/active') staffActive(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: StatusDto) { return this.s.setStaffActive(u.businessId!, id, b.active); }
+  @Get('payments') payments(@CurrentUser() u: AuthUser) { return this.s.listBusinessPayments(u.businessId!); }
   @Get('history') history(@CurrentUser() u: AuthUser, @Query('filter') filter?: string, @Query('page') page?: string) { return this.s.history(u.businessId!, filter, Math.floor(Number(page)) || 1); }
 }
 
