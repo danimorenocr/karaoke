@@ -5,6 +5,7 @@ import DjSearch from '../components/DjSearch';
 import SongProbe, { ProbeOutcome } from '../components/SongProbe';
 import SongProgress from '../components/SongProgress';
 import { ACCENT, Btn, Icon, NavItem, Shell } from '../components/kit';
+import ExpiryNotice from '../components/ExpiryNotice';
 const STATUS_LABEL: Record<string, [string, string]> = {
   COMPLETED: ['Completada', 'text-slate-400'],
   REJECTED: ['Rechazada', 'text-red-400'],
@@ -412,6 +413,7 @@ export default function Dj() {
   return (
     <Shell nav={NAV} active={tab} onNav={(id) => setTab(id as Tab)} eyebrow="Panel DJ" title={title} subtitle={subtitle} org={s.business.name} links={links}>
       {/* Reproductor oculto: prueba que YouTube deje reproducir cada cancion antes de que llegue a la TV */}
+      <ExpiryNotice paidUntil={s.business.paidUntil} />
       <SongProbe items={probeItems} onResult={reportProbe} />
       {/* Estado y control de sesion */}
       <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/[0.07] pb-5">

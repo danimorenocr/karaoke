@@ -400,6 +400,10 @@ export default function SuperAdmin() {
                       </div>
                       <Btn className="mt-2 w-full" onClick={() => {
                         const n = days[b.id] ?? 30;
+                        if (confirm(`¿Fijar que a ${b.name} le quedan ${n} día${n === 1 ? '' : 's'} desde hoy? Reemplaza el vencimiento actual y no crea ni borra pagos. No cambia el estado: si está suspendido, sigue suspendido hasta que pulses «Activar».${n === 0 ? ' Con 0 días se suspende en un minuto.' : ''}`)) run(async () => { const r: any = await api('PATCH', `/super/businesses/${b.id}/remaining-days`, { days: n }); toast(r?.status === 'ACTIVE' ? `${b.name}: le quedan ${n} días` : `${b.name}: vencimiento fijado a ${n} días, pero sigue ${r?.status === 'SUSPENDED' ? 'suspendido: pulsa «Activar» para que entre de nuevo' : 'sin activar'}`); await load(); });
+                      }}>Fijar días restantes ({days[b.id] ?? 30})</Btn>
+                      <Btn className="mt-2 w-full" onClick={() => {
+                        const n = days[b.id] ?? 30;
                         if (n < 1) return toast('Pon al menos 1 día para la prueba gratis', true);
                         if (confirm(`¿Dar ${n} día${n === 1 ? '' : 's'} de prueba gratis a ${b.name}?`)) run(async () => { await api('PATCH', `/super/businesses/${b.id}/trial`, { days: n }); toast(`${b.name}: prueba gratis de ${n} días`); await load(); });
                       }}>Prueba gratis ({days[b.id] ?? 30} días)</Btn>

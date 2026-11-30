@@ -338,7 +338,8 @@ export class QueueService {
     // tvArmed: la TV ya pulso "Iniciar karaoke" y sigue enviando latidos (la pagina esta abierta Y reproduciendo)
     const tvArmed = !!session?.tvLastSeenAt && Date.now() - session.tvLastSeenAt.getTime() < 20_000;
     const f = await this.plans.of(businessId);
-    const base = { business: this.businessView(business, f), tvConnected, tvArmed };
+    // paidUntil solo va en el estado del panel DJ (aviso de vencimiento); no en la vista del cliente
+    const base = { business: { ...this.businessView(business, f), paidUntil: business.paidUntil }, tvConnected, tvArmed };
     if (!session) return { ...base, session: null, current: null, queue: [], autoQueue: [], pending: [], history: [], tables: [] };
 
     const include = { table: { select: { name: true } } };
@@ -1090,4 +1091,4 @@ export class QueueService {
       return { ok: true };
     });
   }
-         }
+}

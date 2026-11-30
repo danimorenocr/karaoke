@@ -10,6 +10,7 @@ import Dj from './pages/Dj';
 import Tv from './pages/Tv';
 import Admin from './pages/Admin';
 import SuperAdmin from './pages/SuperAdmin';
+import Renovar from './pages/Renovar';
 import { Privacy, Terms } from './pages/Legal';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -22,6 +23,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/terminos" element={<Terms />} />
         <Route path="/m/:token" element={<Customer />} />
         <Route path="/dj" element={<Protected roles={['DJ', 'ADMIN']}><Dj /></Protected>} />
+        <Route path="/renovar" element={<Protected roles={['DJ', 'ADMIN']}><Renovar /></Protected>} />
         <Route path="/tv" element={<Protected roles={['DJ', 'ADMIN']}><Tv /></Protected>} />
         <Route path="/admin" element={<Protected roles={['ADMIN']}><Admin /></Protected>} />
         <Route path="/super-admin" element={<Protected roles={['SUPER_ADMIN']}><SuperAdmin /></Protected>} />
