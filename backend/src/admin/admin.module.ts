@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsHexColor, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
@@ -30,6 +30,12 @@ class PaymentDto {
   // Valor recibido en COP; si no se envia se usa el precio mensual del plan
   @IsOptional() @IsInt() @Min(0) @Max(100_000_000) amount?: number;
 }
+class RemainingDaysDto {
+  // Dias que le quedan desde hoy (corrige un pago registrado de mas); no crea pago ni toca el historial
+  @IsOptional() @IsInt() @Min(0) @Max(3650) days?: number;
+  // true = sin vencimiento
+  @IsOptional() @IsBoolean() unlimited?: boolean;
+}
 class BusinessPlanDto {
   @IsString() @MaxLength(80) plan: string;
 }
@@ -56,6 +62,8 @@ class UpdateBusinessDto {
   // Imagen (data URL) o null para quitarla
   @IsOptional() @IsString() @MaxLength(3_000_000) @Matches(/^data:image\/(png|jpe?g|webp);base64,/) tvBanner?: string | null;
   @IsOptional() @IsInt() @Min(0) @Max(60) tvInterludeSec?: number;
+  // Cuenta regresiva al vaciarse la cola: pasados estos segundos, las canciones nuevas esperan al boton del DJ
+  @IsOptional() @IsInt() @Min(0) @Max(600) queueResumeSec?: number;
   @IsOptional() @IsInt() @Min(1) @Max(20) maxPendingPerTable?: number;
   @IsOptional() @IsBoolean() autoApprove?: boolean;
   @IsOptional() @IsBoolean() showQueue?: boolean;
@@ -136,6 +144,31 @@ class AdminService {
       this.prisma.payment.create({ data: { businessId: id, plan: b.plan, amount: amount ?? price, days, paidUntil } }),
     ]);
     return business;
+  }
+
+  /** Fija los dias que le quedan al establecimiento (desde ahora), sin crear pago ni cambiar el historial. `unlimited` quita el vencimiento. */
+  async setRemainingDays(id: string, days?: number, unlimited?: boolean) {
+    if (!unlimited && days === undefined) throw new BadRequestException('Indica los dias restantes o sin vencimiento');
+    const exists = await this.prisma.business.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) throw new NotFoundException('Establecimiento no encontrado');
+    const paidUntil = unlimited ? null : new Date(Date.now() + days! * 86_400_000);
+    return this.prisma.business.update({ where: { id }, data: { paidUntil }, select: { id: true, name: true, status: true, paidUntil: true } });
+  }
+
+  /** Pagos de UN establecimiento (el del token); no expone datos de otros ni del plan interno. */
+  async listBusinessPayments(businessId: string) {
+    const LIMIT = 200;
+    const [items, agg] = await Promise.all([
+      this.prisma.payment.findMany({
+        where: { businessId },
+        orderBy: { createdAt: 'desc' },
+        take: LIMIT,
+        select: { id: true, plan: true, amount: true, days: true, paidUntil: true, createdAt: true },
+      }),
+      this.prisma.payment.aggregate({ where: { businessId }, _count: { _all: true }, _sum: { amount: true } }),
+    ]);
+    // count y total cubren TODOS los pagos; items trae solo los mas recientes (limit)
+    return { items, count: agg._count._all, total: agg._sum.amount ?? 0, limit: LIMIT };
   }
 
   listPayments() {
@@ -384,6 +417,7 @@ class SuperController {
   @Patch('businesses/:id/search-provider') provider(@Param('id') id: string, @Body() b: ProviderDto) { return this.s.setSearchProvider(id, b.provider); }
   @Patch('businesses/:id/experiences') experiences(@Param('id') id: string, @Body() b: ExperiencesDto) { return this.s.setExperiences(id, b.ids); }
   @Patch('businesses/:id/payment') payment(@Param('id') id: string, @Body() b: PaymentDto) { return this.s.registerPayment(id, b.days, b.amount); }
+  @Patch('businesses/:id/remaining-days') remainingDays(@Param('id') id: string, @Body() b: RemainingDaysDto) { return this.s.setRemainingDays(id, b.days, b.unlimited); }
   @Patch('businesses/:id/trial') trial(@Param('id') id: string, @Body() b: TrialDto) { return this.s.trial(id, b.days); }
   @Delete('payments/:id') removePayment(@Param('id') id: string) { return this.s.deletePayment(id); }
   @Patch('businesses/:id/plan') businessPlan(@Param('id') id: string, @Body() b: BusinessPlanDto) { return this.s.setBusinessPlan(id, b.plan); }
@@ -393,6 +427,7 @@ class SuperController {
   @Patch('plans/:id') editPlan(@Param('id') id: string, @Body() b: PlanDto) { return this.s.updatePlan(id, b); }
   @Delete('plans/:id') removePlan(@Param('id') id: string) { return this.s.deletePlan(id); }
   @Get('payments') payments() { return this.s.listPayments(); }
+  @Get('businesses/:id/payments') businessPayments(@Param('id') id: string) { return this.s.listBusinessPayments(id); }
   @Delete('businesses/:id') remove(@Param('id') id: string) { return this.s.deleteBusiness(id); }
   @Patch('businesses/:id/status') status(@Param('id') id: string, @Body() b: StatusDto) { return this.s.setBusinessStatus(id, b.active); }
 }
@@ -413,6 +448,7 @@ class AdminController {
   @Get('staff') staff(@CurrentUser() u: AuthUser) { return this.s.listStaff(u.businessId!); }
   @Post('staff') addDj(@CurrentUser() u: AuthUser, @Body() dto: CreateStaffDto) { return this.s.createDj(u.businessId!, dto); }
   @Patch('staff/:id/active') staffActive(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: StatusDto) { return this.s.setStaffActive(u.businessId!, id, b.active); }
+  @Get('payments') payments(@CurrentUser() u: AuthUser) { return this.s.listBusinessPayments(u.businessId!); }
   @Get('history') history(@CurrentUser() u: AuthUser, @Query('filter') filter?: string, @Query('page') page?: string) { return this.s.history(u.businessId!, filter, Math.floor(Number(page)) || 1); }
 }
 

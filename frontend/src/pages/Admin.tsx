@@ -20,7 +20,7 @@ const STATUS: Record<string, ['slate' | 'green' | 'red' | 'amber' | 'teal', stri
   FAILED: ['red', 'Falló'],
 };
 
-type Tab = 'stats' | 'tables' | 'settings' | 'library' | 'staff' | 'history';
+type Tab = 'stats' | 'tables' | 'settings' | 'library' | 'staff' | 'history' | 'payments';
 
 const NAV: (NavItem & { feature?: string })[] = [
   { id: 'stats', label: 'Dashboard', icon: 'home', feature: 'stats' },
@@ -29,6 +29,7 @@ const NAV: (NavItem & { feature?: string })[] = [
   { id: 'library', label: 'Biblioteca local', icon: 'music', feature: 'localLibrary' },
   { id: 'staff', label: 'Equipo', icon: 'users', feature: 'staff' },
   { id: 'history', label: 'Historial', icon: 'history', feature: 'history' },
+  { id: 'payments', label: 'Pagos', icon: 'card' },
 ];
 
 const HERO: Record<Tab, [string, string]> = {
@@ -37,6 +38,7 @@ const HERO: Record<Tab, [string, string]> = {
   settings: ['Configuración', 'Identidad del bar y reglas para las solicitudes de canciones.'],
   library: ['Biblioteca local', 'Videos guardados en el PC del bar: se buscan primero, antes que en YouTube.'],
   staff: ['Equipo', 'Crea cuentas para tus DJs y gestiona su acceso.'],
+  payments: ['Pagos', 'Los pagos registrados para tu establecimiento.'],
   history: ['Historial', 'Canciones reproducidas, de 10 en 10. Filtra por las que fallaron o mira todas las solicitudes.'],
 };
 
@@ -501,6 +503,7 @@ export default function Admin() {
       )}
 
       {curTab === 'history' && <HistoryView toast={toast} />}
+      {curTab === 'payments' && <PaymentsView />}
       {node}
     </Shell>
   );
@@ -509,6 +512,38 @@ export default function Admin() {
 const HISTORY_FILTERS: [string, string][] = [['played', 'Reproducidas'], ['failed', 'Con fallo'], ['all', 'Todas']];
 
 /** Historial paginado (10 por pagina) con filtro: reproducidas, con fallo o todas. */
+const cop = (n: number) => '$' + n.toLocaleString('es-CO');
+
+function PaymentsView() {
+  const [data, setData] = useState<{ items: any[]; count: number; total: number; limit: number } | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api('GET', '/admin/payments').then(setData).catch((e) => setErr(e.message)); }, []);
+  if (err) return <Card title="Pagos"><Empty>{err}</Empty></Card>;
+  if (!data) return <Card title="Pagos"><Empty>Cargando...</Empty></Card>;
+  const rows = data.items;
+  return (
+    <Card title="Pagos">
+      {rows.length === 0 ? <Empty>Aún no hay pagos registrados.</Empty> : (
+        <>
+          <p className="mb-3 text-sm text-slate-400">{data.count} pago{data.count === 1 ? '' : 's'} · Total {cop(data.total)}{data.count > rows.length ? ` · Mostrando los últimos ${rows.length}` : ''}</p>
+          <ul className="grid gap-2">
+            {rows.map((r) => (
+              <li key={r.id} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-bold">{r.amount === 0 ? 'Prueba gratis' : cop(r.amount)}</span>
+                  <span className="text-xs text-slate-400">{new Date(r.createdAt).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                </div>
+                <div className="mt-1 text-slate-300">{r.days ? `${r.days} días` : 'Sin límite'}</div>
+                <div className="text-xs text-slate-400">Pagado hasta: {r.paidUntil ? new Date(r.paidUntil).toLocaleDateString('es-CO') : 'Sin vencimiento'}</div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function HistoryView({ toast }: { toast: (m: string, err?: boolean) => void }) {
   const [filter, setFilter] = useState('played');
   const [page, setPage] = useState(1);
@@ -683,11 +718,11 @@ function Settings({ biz, onSave }: { biz: any; onSave: (d: any) => void }) {
   const [logoDirty, setLogoDirty] = useState(false);
   const [bannerDirty, setBannerDirty] = useState(false);
   const [bannerErr, setBannerErr] = useState('');
-  const [f, setF] = useState({ name: biz.name, primaryColor: biz.primaryColor, maxPendingPerTable: biz.maxPendingPerTable, autoApprove: biz.autoApprove, showQueue: biz.showQueue !== false, autoDownload: biz.autoDownload !== false, cloudDownload: biz.cloudDownload !== false, voteMode: !!biz.voteMode, voteSec: biz.voteSec ?? 15, voteScope: (biz.voteScope ?? 'SONG') as 'SONG' | 'TABLE', searchMode: biz.searchMode as 'KARAOKE' | 'ANY', tvInterludeSec: biz.tvInterludeSec ?? 8 });
+  const [f, setF] = useState({ name: biz.name, primaryColor: biz.primaryColor, maxPendingPerTable: biz.maxPendingPerTable, autoApprove: biz.autoApprove, showQueue: biz.showQueue !== false, autoDownload: biz.autoDownload !== false, cloudDownload: biz.cloudDownload !== false, voteMode: !!biz.voteMode, voteSec: biz.voteSec ?? 15, voteScope: (biz.voteScope ?? 'SONG') as 'SONG' | 'TABLE', searchMode: biz.searchMode as 'KARAOKE' | 'ANY', tvInterludeSec: biz.tvInterludeSec ?? 8, queueResumeSec: biz.queueResumeSec ?? 15 });
   return (
     <form
       className="grid gap-6 lg:grid-cols-2"
-      onSubmit={(e) => { e.preventDefault(); onSave({ name: f.name, showQueue: f.showQueue, cloudDownload: f.cloudDownload, ...(has('localLibrary') ? { autoDownload: f.autoDownload } : {}), maxPendingPerTable: Number(f.maxPendingPerTable), ...(has('autoApprove') ? { autoApprove: f.autoApprove } : {}), ...(has('voting') ? { voteMode: f.voteMode, voteScope: f.voteScope, voteSec: Math.max(5, Math.min(60, Math.round(Number(f.voteSec) || 15))) } : {}), ...(has('searchAny') ? { searchMode: f.searchMode } : {}), ...(has('branding') ? { primaryColor: f.primaryColor, ...(logoDirty ? { logoUrl: logo } : {}) } : {}), ...(has('tvBanner') ? { tvInterludeSec: Math.max(0, Math.min(60, Math.round(Number(f.tvInterludeSec) || 0))), ...(bannerDirty ? { tvBanner: banner } : {}) } : {}) }); }}
+      onSubmit={(e) => { e.preventDefault(); onSave({ name: f.name, showQueue: f.showQueue, cloudDownload: f.cloudDownload, queueResumeSec: Math.max(0, Math.min(600, Math.round(Number(f.queueResumeSec) || 0))), ...(has('localLibrary') ? { autoDownload: f.autoDownload } : {}), maxPendingPerTable: Number(f.maxPendingPerTable), ...(has('autoApprove') ? { autoApprove: f.autoApprove } : {}), ...(has('voting') ? { voteMode: f.voteMode, voteScope: f.voteScope, voteSec: Math.max(5, Math.min(60, Math.round(Number(f.voteSec) || 15))) } : {}), ...(has('searchAny') ? { searchMode: f.searchMode } : {}), ...(has('branding') ? { primaryColor: f.primaryColor, ...(logoDirty ? { logoUrl: logo } : {}) } : {}), ...(has('tvBanner') ? { tvInterludeSec: Math.max(0, Math.min(60, Math.round(Number(f.tvInterludeSec) || 0))), ...(bannerDirty ? { tvBanner: banner } : {}) } : {}) }); }}
     >
       <Card title="Identidad del bar">
         <div className="grid gap-4">
@@ -725,6 +760,7 @@ function Settings({ biz, onSave }: { biz: any; onSave: (d: any) => void }) {
       <Card title="Reglas de solicitudes">
         <div className="grid gap-4">
           <Field label="Canciones en espera por mesa" type="number" min={1} max={20} hint="Cuántas puede tener una mesa a la vez" value={f.maxPendingPerTable} onChange={(e) => setF({ ...f, maxPendingPerTable: Number(e.target.value) })} />
+          <Field label="Cuenta regresiva al vaciarse la cola (segundos)" type="number" min={0} max={600} hint="Por defecto 15. Si la cola se vacía y pasa este tiempo sin canciones, las nuevas ya no suenan solas: esperan a que el DJ pulse «Reanudar cola» en su panel. Pon 0 para que esperen de inmediato." value={f.queueResumeSec} onChange={(e) => setF({ ...f, queueResumeSec: Number(e.target.value) })} />
           <div className="grid gap-1.5 text-sm">
             <span className="font-medium text-slate-300">¿Qué pueden buscar los clientes?</span>
             <div className="grid grid-cols-2 gap-2">

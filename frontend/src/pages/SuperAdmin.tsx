@@ -67,6 +67,14 @@ const HERO: Record<Tab, [string, string]> = {
   plans: ['Planes', 'Precios y qué incluye cada plan. Es lo que ven los clientes en la página y al registrarse.'],
 };
 
+/** Días como entero explícito 0-3650; devuelve el número o un mensaje de error (sin redondear nada). */
+const parseDays = (raw: string): number | string => {
+  const t = raw.trim();
+  if (t === '') return 'Escribe cuántos días (un número entero) antes de continuar';
+  if (!/^\d+$/.test(t)) return 'Los días deben ser un número entero, sin decimales ni signo negativo';
+  const n = Number(t);
+  return n > 3650 ? 'Máximo 3650 días' : n;
+};
 const planName = (plans: any[], id?: string | null) => (id ? plans.find((p) => p.id === id)?.name ?? id : '—');
 const money = (n: number) => '$' + n.toLocaleString('es-CO');
 
@@ -181,6 +189,39 @@ function Plans({ plans, reload, run, toast }: { plans: any[]; reload: () => Prom
   );
 }
 
+/** Historial de pagos de un establecimiento (solo lectura; usa la misma lista de /super/payments). */
+function PaymentsHistoryDialog({ b, plans, onClose }: { b: any; plans: any[]; onClose: () => void }) {
+  const [data, setData] = useState<{ items: any[]; count: number; total: number } | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api('GET', `/super/businesses/${b.id}/payments`).then(setData).catch((e) => setErr(e.message)); }, [b.id]);
+  const rows = data?.items ?? null;
+  const total = data?.total ?? 0;
+  return (
+    <Dialog title={`Pagos de ${b.name}`} onClose={onClose}>
+      {err && <Empty>{err}</Empty>}
+      {!rows && !err && <Empty>Cargando...</Empty>}
+      {rows && rows.length === 0 && <Empty>Este establecimiento aún no tiene pagos registrados.</Empty>}
+      {rows && rows.length > 0 && (
+        <>
+          <p className="mb-3 text-sm text-slate-400">{data!.count} pago{data!.count === 1 ? '' : 's'} · Total {money(total)}{data!.count > rows.length ? ` · Mostrando los últimos ${rows.length}` : ''}. Para borrar uno usa la pestaña Pagos.</p>
+          <ul className="grid gap-2">
+            {rows.map((r) => (
+              <li key={r.id} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-bold">{r.amount === 0 ? 'Prueba gratis' : money(r.amount)}</span>
+                  <span className="text-xs text-slate-400">{new Date(r.createdAt).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                </div>
+                <div className="mt-1 text-slate-300">{planName(plans, r.plan)} · {r.days ? `${r.days} días` : 'Sin límite'}</div>
+                <div className="text-xs text-slate-400">Pagado hasta: {r.paidUntil ? new Date(r.paidUntil).toLocaleDateString('es-CO') : 'Sin vencimiento'}</div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
 /** Cuentas de acceso de un establecimiento: permite cambiar el correo de entrada sin tocar contrasena ni QR. */
 function AccountsDialog({ b, onClose, run, toast }: { b: any; onClose: () => void; run: (f: () => Promise<void>) => void; toast: (m: string, bad?: boolean) => void }) {
   const [users, setUsers] = useState<any[] | null>(null);
@@ -256,12 +297,14 @@ export default function SuperAdmin() {
   const [tab, setTab] = useState<Tab>('overview');
   const [list, setList] = useState<any[] | null>(null);
   const [q, setQ] = useState('');
-  const [days, setDays] = useState<Record<string, number>>({});
+  const [days, setDays] = useState<Record<string, string>>({});
+  const [expiry, setExpiry] = useState<Record<string, string>>({});
   const [statsBiz, setStatsBiz] = useState('all');
   const [creating, setCreating] = useState(false);
   const [del, setDel] = useState<{ b: any; text: string } | null>(null);
   const [designs, setDesigns] = useState<{ b: any; sel: string[] } | null>(null);
   const [accounts, setAccounts] = useState<any | null>(null);
+  const [history, setHistory] = useState<any | null>(null);
   const [f, setF] = useState(EMPTY);
   const { toast, node } = useToast();
   const run = useAction(toast);
@@ -393,18 +436,34 @@ export default function SuperAdmin() {
                         <span className={left !== null && left <= 3 ? 'text-amber-300' : ''}>{b.paidUntil ? (left! > 0 ? `vence en ${left} día${left === 1 ? '' : 's'}` : 'vencido') : 'sin vencimiento'}</span>
                       </div>
                       <div className="flex gap-2">
-                        <input type="number" min={0} max={3650} inputMode="numeric" aria-label="Días de acceso" className="w-20 rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-center" value={days[b.id] ?? 30} onChange={(e) => setDays({ ...days, [b.id]: Math.max(0, Math.min(3650, Number(e.target.value) || 0)) })} />
-                        <Btn kind="ok" className="flex-1" onClick={() => run(async () => { const n = days[b.id] ?? 30; await api('PATCH', `/super/businesses/${b.id}/payment`, { days: n }); toast(n ? `${b.name}: pagado, +${n} días` : `${b.name}: activo sin vencimiento`); await load(); })}>
+                        <input type="text" inputMode="numeric" aria-label="Días de acceso" className="w-20 rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-center" value={days[b.id] ?? '30'} onChange={(e) => setDays({ ...days, [b.id]: e.target.value })} />
+                        <Btn kind="ok" className="flex-1" onClick={() => run(async () => { const n = parseDays(days[b.id] ?? '30'); if (typeof n === 'string') return toast(n, true); await api('PATCH', `/super/businesses/${b.id}/payment`, { days: n }); toast(n ? `${b.name}: pagado, +${n} días` : `${b.name}: activo sin vencimiento`); await load(); })}>
                           {pending ? 'Confirmar pago' : 'Registrar pago'}
                         </Btn>
                       </div>
                       <Btn className="mt-2 w-full" onClick={() => {
-                        const n = days[b.id] ?? 30;
+                        const n = parseDays(days[b.id] ?? '30');
+                        if (typeof n === 'string') return toast(n, true);
                         if (n < 1) return toast('Pon al menos 1 día para la prueba gratis', true);
                         if (confirm(`¿Dar ${n} día${n === 1 ? '' : 's'} de prueba gratis a ${b.name}?`)) run(async () => { await api('PATCH', `/super/businesses/${b.id}/trial`, { days: n }); toast(`${b.name}: prueba gratis de ${n} días`); await load(); });
-                      }}>Prueba gratis ({days[b.id] ?? 30} días)</Btn>
-                      <p className="mt-1.5 text-[11px] text-slate-500">Suma los días a lo que le quede. 0 = sin vencimiento. Al vencer se suspende solo.</p>
+                      }}>Prueba gratis ({(days[b.id] ?? '30').trim() || '…'} días)</Btn>
+                      <p className="mt-1.5 text-[11px] text-slate-500">Los días del cuadro se <b className="text-slate-300">suman</b> a lo que le quede (Registrar pago o Prueba gratis). En Registrar pago, 0 = sin vencimiento. Al vencer se suspende solo.</p>
+                      <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                        <div className="flex items-center gap-2 text-sm">
+                          <span className="whitespace-nowrap text-slate-300">Vence en</span>
+                          <input type="text" inputMode="numeric" aria-label="Vence en (días)" placeholder={b.paidUntil ? '' : 'sin límite'} className="w-20 rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-center" value={expiry[b.id] ?? (b.paidUntil ? String(Math.max(0, left ?? 0)) : '')} onChange={(e) => setExpiry({ ...expiry, [b.id]: e.target.value })} />
+                          <span className="text-slate-300">días</span>
+                          <Btn kind="ok" className="ml-auto" onClick={() => {
+                            const n = parseDays(expiry[b.id] ?? (b.paidUntil ? String(Math.max(0, left ?? 0)) : ''));
+                            if (typeof n === 'string') return toast(n, true);
+                            if (n === 0 && !confirm(`⚠ Con 0 días ${b.name} se suspende en un minuto. ¿Guardar 0?`)) return;
+                            run(async () => { const r: any = await api('PATCH', `/super/businesses/${b.id}/remaining-days`, { days: n }); setExpiry((x) => { const { [b.id]: _drop, ...rest } = x; return rest; }); toast(r?.status === 'ACTIVE' ? `${b.name}: vence en ${n} día${n === 1 ? '' : 's'}` : `${b.name}: vencimiento guardado (${n} días), pero sigue ${r?.status === 'SUSPENDED' ? 'suspendido: pulsa «Activar» para que entre de nuevo' : 'sin activar'}`); await load(); });
+                          }}>Guardar</Btn>
+                        </div>
+                        <p className="mt-1.5 text-[11px] text-slate-500">Cambia los días que le quedan (reemplaza, no suma ni crea pago).</p>
+                      </div>
                     </div>
+                    <Btn className="mt-2 w-full" onClick={() => setHistory(b)}>Ver pagos hechos</Btn>
                     <Btn className="mt-2 w-full" onClick={() => setAccounts(b)}><Icon name="users" className="mr-1 inline h-4 w-4" />Cuentas y correos</Btn>
                     {!pending && <Btn
                       kind={on ? 'danger' : 'ok'}
@@ -440,6 +499,7 @@ export default function SuperAdmin() {
           </form>
         </Dialog>
       )}
+      {history && <PaymentsHistoryDialog b={history} plans={plans} onClose={() => setHistory(null)} />}
       {accounts && <AccountsDialog b={accounts} onClose={() => setAccounts(null)} run={run} toast={toast} />}
       {del && (
         <Dialog title="Eliminar establecimiento" onClose={() => setDel(null)}>
