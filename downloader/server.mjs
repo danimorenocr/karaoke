@@ -1,4 +1,4 @@
-// Servicio de descargas (Railway): baja con yt-dlp los videos que YouTube no deja incrustar, los guarda en R2 y se borran a las 24 h.
+// Servicio de descargas (Railway): baja con yt-dlp los videos que YouTube no deja incrustar, los guarda en R2 y se borran a los 7 dias.
 //   POST /jobs {videoId}  -> empieza (idempotente)                        (Authorization: Bearer API_KEY)
 //   GET  /jobs/:id        -> { status: running|ready|failed, percent }    (Authorization: Bearer API_KEY)
 //   GET  /v/:id.mp4       -> 302 a una URL firmada de R2 (publico)
@@ -26,7 +26,7 @@ const s3 = new S3Client({
   forcePathStyle: true,
 });
 
-const TTL_MS = (Number(process.env.TTL_HOURS) || 24) * 3600_000;
+const TTL_MS = (Number(process.env.TTL_HOURS) || 168) * 3600_000; // 168 h = 7 dias
 const MAX_CONCURRENT = Number(process.env.MAX_CONCURRENT) || 2;
 const MAX_QUEUE = 30;
 const VIDEO_ID = /^[\w-]{11}$/;
@@ -35,7 +35,14 @@ const DIR = path.join(os.tmpdir(), 'karaoke-dl');
 const COOKIES = path.join(DIR, 'cookies.txt');
 fs.rmSync(DIR, { recursive: true, force: true });
 fs.mkdirSync(DIR, { recursive: true });
-if (process.env.YT_COOKIES) fs.writeFileSync(COOKIES, process.env.YT_COOKIES.replace(/\\n/g, '\n'));
+// Cookies de una cuenta de YouTube (cookies.txt). En base64 se conservan los tabuladores al pegarlo en un panel web
+const cookies = process.env.YT_COOKIES_B64
+  ? Buffer.from(process.env.YT_COOKIES_B64.trim(), 'base64').toString('utf8')
+  : (process.env.YT_COOKIES ?? '').replace(/\\n/g, '\n');
+// 7 campos separados por tabuladores = una cookie en formato Netscape
+const cookieCount = cookies.split(/\r?\n/).filter((l) => l.split('\t').length === 7).length;
+if (cookieCount) fs.writeFileSync(COOKIES, cookies.startsWith('# ') ? cookies : `# Netscape HTTP Cookie File\n${cookies}`);
+console.log(`Cookies de YouTube: ${cookieCount ? `${cookieCount} cargadas` : cookies ? 'formato invalido, se ignoran' : 'no configuradas'}`);
 
 /** Trabajos en curso, en espera o fallados (los terminados se leen de R2). */
 const jobs = new Map(); // videoId -> { status: 'queued'|'running'|'failed', percent, reason }

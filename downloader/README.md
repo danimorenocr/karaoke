@@ -3,7 +3,7 @@
 Reemplaza al agente local para las canciones que YouTube no deja incrustar.
 
 ```
-Backend --POST /jobs, GET /jobs/:id--> este servicio (yt-dlp + ffmpeg) --sube--> R2 (se borra a las 24 h)
+Backend --POST /jobs, GET /jobs/:id--> este servicio (yt-dlp + ffmpeg) --sube--> R2 (se borra a los 7 dias)
 TV      --GET /v/<id>.mp4--> 302 a una URL firmada de R2 --> el video se reproduce directo desde R2
 ```
 
@@ -11,7 +11,7 @@ TV      --GET /v/<id>.mp4--> 302 a una URL firmada de R2 --> el video se reprodu
 
 1. R2 -> crear el bucket `karaoke-videos` (si ya existe, usarlo).
 2. R2 -> **Manage API Tokens** -> Create: permiso **Object Read & Write**, limitado a ese bucket. Copiar *Access Key ID* y *Secret Access Key* (se muestran una sola vez) y el *Account ID*.
-3. Opcional (respaldo del borrado): en el bucket, regla de ciclo de vida con prefijo `videos/`, borrar tras 1 dia.
+3. Opcional (respaldo del borrado): en el bucket, regla de ciclo de vida con prefijo `videos/`, borrar tras 7 dias.
 
 ## 2. Railway
 
@@ -40,4 +40,4 @@ curl -L -r 0-99 -o /dev/null -w "%{http_code}\n" https://<dominio>/v/dQw4w9WgXcQ
 ## Si YouTube bloquea la descarga
 
 Las IP de datacenter a veces reciben "Sign in to confirm you're not a bot". Variables opcionales:
-`YT_COOKIES` (contenido de un cookies.txt formato Netscape, de una cuenta secundaria) o `YTDLP_PROXY` (`http://usuario:clave@host:puerto`, proxy residencial).
+`YT_COOKIES_B64` (un cookies.txt formato Netscape de una cuenta secundaria, en base64) o `YTDLP_PROXY` (`http://usuario:clave@host:puerto`, proxy residencial).

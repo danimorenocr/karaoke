@@ -18,7 +18,7 @@ export interface NewRequestInput {
   thumbnail?: string;
   durationSec?: number;
   /** LOCAL = video de la biblioteca del bar (se valida contra el indice del agente). */
-  source?: 'LOCAL' | 'YOUTUBE';
+  source?: 'LOCAL' | 'YOUTUBE' | 'CLOUD';
   clientId?: string; // id anonimo del navegador (para medir recurrencia); no es un dato personal
 }
 
@@ -106,9 +106,63 @@ export class QueueService {
     return entry;
   }
 
-  /** Un video LOCAL se valida contra el indice del agente y toma su titulo real; el resto queda como YouTube. */
+  /**
+   * Busqueda de la mesa y del DJ: 1) biblioteca local (si hay coincidencias, solo esas);
+   * 2) videos que ya estan en la nube (R2), primero; 3) YouTube / cache.
+   */
+  async search(businessId: string, query: string, mode: 'KARAOKE' | 'ANY', provider: 'YOUTUBE' | 'GOOGLE') {
+    const local = await this.agents.search(businessId, query);
+    if (local.length) return local;
+    const cloud = await this.cloudMatches(businessId, query, mode).catch((e) => { this.log.warn(`Busqueda en la nube: ${e.message}`); return []; });
+    // Si YouTube falla se propaga el error: asi el cliente sigue usando el respaldo de Google
+    const found = await this.yt.searchSongs(query, mode, provider);
+    const inCloud = new Set(cloud.map((v) => v.videoId));
+    return [...cloud, ...found.filter((v) => !inCloud.has(v.videoId))];
+  }
+
+  private cloudRows?: { at: number; p: Promise<{ videoId: string; title: string; thumbnail: string | null; durationSec: number | null }[]> };
+
+  /** Videos descargados a la nube por cualquier bar (los titulos salen de las solicitudes). Se reutiliza 30 s: se busca mucho. */
+  private recentCloudRows() {
+    if (this.cloudRows && Date.now() - this.cloudRows.at < 30_000) return this.cloudRows.p;
+    const p = this.prisma.songRequest.findMany({
+      where: { source: 'CLOUD', requestedAt: { gte: new Date(Date.now() - 8 * 24 * 3600_000) } },
+      orderBy: { requestedAt: 'desc' },
+      distinct: ['videoId'],
+      take: 1000,
+      select: { videoId: true, title: true, thumbnail: true, durationSec: true },
+    });
+    const entry = { at: Date.now(), p: Promise.resolve(p) };
+    this.cloudRows = entry;
+    entry.p.catch(() => { if (this.cloudRows === entry) this.cloudRows = undefined; });
+    return entry.p;
+  }
+
+  /** Canciones que estan AHORA en R2, compartidas entre bares. */
+  private async cloudMatches(businessId: string, query: string, mode: 'KARAOKE' | 'ANY') {
+    const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const words = norm(query).split(' ').filter(Boolean);
+    if (!this.cloud.enabled || norm(query).length < 2) return [];
+    const biz = await this.prisma.business.findUnique({ where: { id: businessId }, select: { cloudDownload: true } });
+    if (!biz?.cloudDownload) return [];
+    const rows = await this.recentCloudRows();
+    const matches = rows
+      .filter((r) => (mode !== 'KARAOKE' || KARAOKE_RE.test(r.title)) && words.every((w) => norm(r.title).includes(w)))
+      .slice(0, 10);
+    const alive = await Promise.all(matches.map((r) => this.cloud.has(r.videoId)));
+    return matches
+      .filter((_, i) => alive[i])
+      .map((r) => ({ videoId: r.videoId, title: r.title, channelTitle: 'En la nube', thumbnail: r.thumbnail ?? '', durationSec: r.durationSec ?? undefined, isMusic: true, source: 'CLOUD' as const }));
+  }
+
+  /** Un video LOCAL se valida contra el indice del agente y toma su titulo real; si ya esta en la nube suena desde R2; el resto es YouTube. */
   private async prepare(businessId: string, input: NewRequestInput): Promise<NewRequestInput> {
-    if (input.source !== 'LOCAL') return { ...input, source: 'YOUTUBE' };
+    if (input.source !== 'LOCAL') {
+      // El origen CLOUD lo decide el servidor, nunca el cliente
+      const biz = await this.prisma.business.findUnique({ where: { id: businessId }, select: { cloudDownload: true } });
+      if (biz?.cloudDownload && /^[\w-]{11}$/.test(input.videoId) && (await this.cloud.has(input.videoId))) return { ...input, source: 'CLOUD', channel: 'En la nube' };
+      return { ...input, source: 'YOUTUBE' };
+    }
     const s = await this.agents.resolve(businessId, input.videoId);
     return { ...input, source: 'LOCAL', title: s.title, channel: s.channel, thumbnail: s.thumbnail, durationSec: undefined };
   }
@@ -263,7 +317,7 @@ export class QueueService {
       const q = `${g} ${GENRE_QUERIES[Math.floor(Math.random() * GENRE_QUERIES.length)]}`;
       const found = await this.yt.searchSongs(q, 'ANY').catch(() => []);
       const ok = found.filter((f: any) =>
-        !KARAOKE_RE.test(`${f.title} ${f.channelTitle}`) && !f.risky && f.isMusic !== false &&
+        !KARAOKE_RE.test(`${f.title} ${f.channelTitle}`) && !f.risky && f.isMusic !== false && !this.yt.isBlocked(f.videoId) &&
         !recentIds.has(f.videoId) && !recentTitles.has(norm(f.title)) &&
         (!f.durationSec || (f.durationSec >= 90 && f.durationSec <= 600)),
       );
@@ -275,7 +329,7 @@ export class QueueService {
         if (!KARAOKE_RE.test(c.title)) return { videoId: c.videoId, title: c.title, channelTitle: undefined as string | undefined, thumbnail: undefined as string | undefined, durationSec: undefined as number | undefined };
         // Lo pedido era una version karaoke: se busca la version normal de la misma cancion
         const found = await this.yt.searchSongs(this.cleanTitle(c.title), 'ANY').catch(() => []);
-        const v = found.find((f: any) => !KARAOKE_RE.test(`${f.title} ${f.channelTitle}`) && !f.risky && !recentIds.has(f.videoId) && !recentTitles.has(norm(f.title)));
+        const v = found.find((f: any) => !KARAOKE_RE.test(`${f.title} ${f.channelTitle}`) && !f.risky && !this.yt.isBlocked(f.videoId) && !recentIds.has(f.videoId) && !recentTitles.has(norm(f.title)));
         if (v) return v;
       }
     }
@@ -310,7 +364,7 @@ export class QueueService {
       id: r.id,
       videoId: r.videoId,
       source: r.source,
-      // CLOUD: video bajado a R2 (se borra a las 24 h); la TV lo reproduce desde esta URL
+      // CLOUD: video bajado a R2 (se borra a los 7 dias); la TV lo reproduce desde esta URL
       mediaUrl: r.source === 'CLOUD' ? this.cloud.urlFor(r.videoId) : undefined,
       title: r.title,
       channel: r.channel,
@@ -652,7 +706,7 @@ export class QueueService {
           tableId: table.id,
           sessionId: session.id,
           videoId: input.videoId,
-          source: input.source === 'LOCAL' ? 'LOCAL' : 'YOUTUBE',
+          source: input.source ?? 'YOUTUBE',
           title: input.title.slice(0, 200),
           channel: input.channel?.slice(0, 120),
           thumbnail: input.thumbnail?.slice(0, 500),
@@ -774,7 +828,7 @@ export class QueueService {
           tableId: table.id,
           sessionId: session.id,
           videoId: input.videoId,
-          source: input.source === 'LOCAL' ? 'LOCAL' : 'YOUTUBE',
+          source: input.source ?? 'YOUTUBE',
           title: input.title.slice(0, 200),
           channel: input.channel?.slice(0, 120),
           thumbnail: input.thumbnail?.slice(0, 500),
@@ -831,7 +885,7 @@ export class QueueService {
   /**
    * Si el video no se puede incrustar (101/150) lo baja alguien en vez de saltarlo:
    *  1. el agente local del bar (plan con biblioteca local + "descarga automatica" + agente conectado), o
-   *  2. el servicio en la nube (carpeta downloader/: videos en R2, se borran a las 24 h) si el bar lo tiene activo.
+   *  2. el servicio en la nube (carpeta downloader/: videos en R2, se borran a los 7 dias) si el bar lo tiene activo.
    * Cuando termina, la solicitud pasa a ser un video local/nube con su mesa y su puesto. false = no aplica (se sigue como antes).
    */
   private async startDownload(businessId: string, r: { id: string; videoId: string; source: string }) {
@@ -956,7 +1010,7 @@ export class QueueService {
     if (outcome !== 'error' || !(code === 100 || code === 101 || code === 150)) return { ok: true };
     this.willFail.add(r.id);
     if (this.willFail.size > 3000) this.willFail = new Set([...this.willFail].slice(-1500));
-    await this.yt.markBlocked(r.videoId); // no se vuelve a ofrecer en las busquedas
+    await this.yt.markBlocked(r.videoId); // el Auto-DJ y las alternativas lo evitan
     if ((code === 101 || code === 150) && (await this.startDownload(businessId, r))) { /* el agente la baja: el panel muestra "Descargando" */ }
     this.rt.queueUpdated(businessId); // el panel abierto ve la marca al instante
     return { ok: true, willFail: true };
@@ -999,7 +1053,7 @@ export class QueueService {
       try {
         const found = await this.yt.searchSongs(text, m);
         for (const v of found) {
-          if (seen.has(v.videoId)) continue;
+          if (seen.has(v.videoId) || this.yt.isBlocked(v.videoId)) continue;
           seen.add(v.videoId);
           items.push(v);
         }
@@ -1027,7 +1081,7 @@ export class QueueService {
     });
     if (!r) throw new NotFoundException('Solicitud no encontrada');
     if (r.source !== 'YOUTUBE' || !['PENDING', 'APPROVED'].includes(r.status)) return { ok: true, ignored: true };
-    if (!/^[\w-]{11}$/.test(videoId) || videoId === r.videoId || (this.tried.get(r.id)?.has(videoId) ?? false)) {
+    if (!/^[\w-]{11}$/.test(videoId) || videoId === r.videoId || this.yt.isBlocked(videoId) || (this.tried.get(r.id)?.has(videoId) ?? false)) {
       throw new BadRequestException('Esa version no vale para esta cancion');
     }
     // Un ID/link no gasta cuota de busqueda: valida bloqueo conocido y trae titulo y duracion reales
@@ -1064,7 +1118,8 @@ export class QueueService {
       const min = await tx.songRequest.aggregate({ where: { sessionId: s.id, status: { in: ['APPROVED', 'PLAYING'] } }, _min: { position: true } });
       await tx.songRequest.update({
         where: { id },
-        data: { status: 'APPROVED', approvedAt: new Date(), position: (min._min.position ?? 1) - 1, startedAt: null, completedAt: null },
+        // El archivo de la nube pudo vencer: vuelve como YouTube y, si sigue bloqueada, se descarga (o se reutiliza) de nuevo
+        data: { status: 'APPROVED', approvedAt: new Date(), position: (min._min.position ?? 1) - 1, startedAt: null, completedAt: null, ...(r.source === 'CLOUD' ? { source: 'YOUTUBE' } : {}) },
       });
       await this.promote(tx, s.id);
       return { ok: true };

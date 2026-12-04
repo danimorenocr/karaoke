@@ -804,7 +804,7 @@ function Settings({ biz, onSave }: { biz: any; onSave: (d: any) => void }) {
             checked={f.cloudDownload}
             onChange={(v) => setF({ ...f, cloudDownload: v })}
             label="Descargar en la nube las canciones que YouTube bloquea"
-            hint="No necesita instalar nada: el video se descarga en la nube y suena desde allí, y se borra a las 24 horas. Es el método cuando tu plan no incluye la biblioteca local. Si lo desactivas, esas canciones se saltan como antes."
+            hint="No necesita instalar nada: el video se descarga en la nube y suena desde allí, y se borra a los 7 días. Es el método cuando tu plan no incluye la biblioteca local. Si lo desactivas, esas canciones se saltan como antes."
           />
         </div>
       </Card>

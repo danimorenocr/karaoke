@@ -12,7 +12,7 @@ export interface SongSearchResult {
   /** Canal de sello/VEVO: suele tener bloqueo de reproduccion incrustada; el cliente lo pone al final. */
   risky?: boolean;
   /** LOCAL = video de la biblioteca del bar (agente local); sin valor = YouTube. */
-  source?: 'LOCAL' | 'YOUTUBE';
+  source?: 'LOCAL' | 'YOUTUBE' | 'CLOUD';
 }
 
 /** Abstraccion para poder cambiar de proveedor sin tocar cola ni mesas. */
@@ -67,7 +67,8 @@ function isoToSeconds(iso: string): number {
 export class YoutubeService implements MusicProvider, OnModuleInit {
   private log = new Logger('Youtube');
   constructor(private prisma: PrismaService) {}
-  /** Videos que ya fallaron en la TV por bloqueo de derechos: no se vuelven a ofrecer a nadie. */
+  /** Videos que ya fallaron en la TV por bloqueo de derechos. Se siguen mostrando al buscar (se pueden descargar);
+   *  solo los evitan el Auto-DJ y las versiones alternativas (isBlocked). */
   private blocked = new Set<string>();
 
   async onModuleInit() {
@@ -80,18 +81,21 @@ export class YoutubeService implements MusicProvider, OnModuleInit {
   async markBlocked(videoId: string) {
     if (!VIDEO_ID.test(videoId) || this.blocked.has(videoId)) return;
     this.blocked.add(videoId);
-    this.cache.clear(); // las busquedas en memoria pueden contenerlo
     this.log.warn(`Video bloqueado para reproduccion incrustada: ${videoId}`);
     await this.prisma.searchCache
       .upsert({ where: { key: BLOCK_PREFIX + videoId }, create: { key: BLOCK_PREFIX + videoId, results: [] }, update: {} })
       .catch((e) => this.log.warn(`No se pudo guardar el bloqueo: ${e.message}`));
   }
 
-  /** Quita los videos bloqueados y marca los de canales de sello (tambien en resultados guardados antes). */
+  isBlocked(videoId: string) {
+    return this.blocked.has(videoId);
+  }
+
+  /** Marca los videos de canales de sello (tambien en resultados guardados antes). */
   private finalize(data: SongSearchResult[], mode: 'KARAOKE' | 'ANY' = 'ANY'): SongSearchResult[] {
     // En modo karaoke solo quedan los videos que dicen serlo (titulo o canal); YouTube mezcla canciones normales
     const list = mode === 'KARAOKE' ? data.filter((v) => KARAOKE_RE.test(`${v.title} ${v.channelTitle}`)) : data;
-    return list.filter((v) => !this.blocked.has(v.videoId)).map((v) => ({ ...v, risky: isRisky(v) }));
+    return list.map((v) => ({ ...v, risky: isRisky(v) }));
   }
   private cache = new Map<string, { at: number; data: SongSearchResult[] }>();
   private quotaBlockedUntil = 0;
@@ -130,7 +134,6 @@ export class YoutubeService implements MusicProvider, OnModuleInit {
     if (hit && Date.now() - hit.at < TTL_MS) return this.finalize(hit.data, id ? 'ANY' : mode);
 
     if (id) {
-      if (this.blocked.has(id)) throw new BadRequestException('Este video no se puede reproducir en la TV (bloqueado por derechos de autor)');
       const data = await this.byId(id);
       this.remember(key, data);
       return this.finalize(data); // un link pegado se respeta tal cual
@@ -174,7 +177,7 @@ export class YoutubeService implements MusicProvider, OnModuleInit {
 
   /** Devuelve solo los ids que se pueden reproducir en un reproductor incrustado (disponibles y no restringidos). */
   async filterEmbeddable(rawIds: string[], musicOnly = false): Promise<{ ok: string[]; titles: Record<string, string> }> {
-    const ids = [...new Set(rawIds.filter((i) => VIDEO_ID.test(i) && !this.blocked.has(i)))].slice(0, 20);
+    const ids = [...new Set(rawIds.filter((i) => VIDEO_ID.test(i)))].slice(0, 20);
     const fresh = (id: string) => {
       const c = this.embeddable.get(id);
       return c && Date.now() - c.at < 6 * TTL_MS ? c : null;

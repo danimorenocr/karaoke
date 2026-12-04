@@ -117,7 +117,7 @@ export default function Tv() {
     return { has: !!p?.getPlayerState, active: st === PS?.PLAYING || st === PS?.PAUSED, paused: st === PS?.PAUSED || st === PS?.CUED || st === PS?.UNSTARTED, t: Number(p?.getCurrentTime?.() ?? 0), d: Number(p?.getDuration?.() ?? 0) };
   }
   function startPlayback(cur: any, startSec: number) {
-    if (cur.source === 'LOCAL' || cur.source === 'CLOUD') { // LOCAL: agente del bar; CLOUD: video bajado a R2 (24 h)
+    if (cur.source === 'LOCAL' || cur.source === 'CLOUD') { // LOCAL: agente del bar; CLOUD: video bajado a R2 (7 dias)
       curSource.current = 'LOCAL';
       try { playerRef.current?.stopVideo?.(); } catch { /* */ }
       const v = videoRef.current;

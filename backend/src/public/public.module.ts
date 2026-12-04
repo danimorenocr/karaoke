@@ -74,10 +74,7 @@ class PublicController {
     const m = canAny && table.business.searchMode === 'ANY' ? wanted : 'KARAOKE';
     // Los comensales buscan por nombre: no se aceptan links pegados (el DJ si puede, por su propio buscador)
     if (/https?:\/\/|youtu\.?be|youtube\.com/i.test(q)) throw new BadRequestException('Escribe el nombre de la canción o del artista');
-    // Biblioteca del bar primero; si no hay coincidencias (o el agente no esta), YouTube
-    const local = await this.agents.search(table.businessId, q);
-    if (local.length) return local;
-    return this.yt.searchSongs(q, m, table.business.searchProvider);
+    return this.q.search(table.businessId, q, m, table.business.searchProvider);
   }
 
   /** La pagina de la mesa avisa una vez por visita (no en cada refresco) para medir escaneos del QR. */

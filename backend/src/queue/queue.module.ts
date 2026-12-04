@@ -71,9 +71,7 @@ class DjController {
   /** Busqueda del DJ, segun la configuracion del bar (solo karaoke / cualquier musica). */
   @Get('search') async search(@CurrentUser() u: AuthUser, @Query('q') q = '') {
     const b = await this.prisma.business.findUniqueOrThrow({ where: { id: biz(u) }, select: { searchMode: true, searchProvider: true } });
-    const local = await this.agents.search(biz(u), q);
-    if (local.length) return local;
-    return this.yt.searchSongs(q, (await this.plans.has(biz(u), 'searchAny')) ? b.searchMode : 'KARAOKE', b.searchProvider);
+    return this.q.search(biz(u), q, (await this.plans.has(biz(u), 'searchAny')) ? b.searchMode : 'KARAOKE', b.searchProvider);
   }
   @Post('requests') add(@CurrentUser() u: AuthUser, @Body() d: DjAddDto) {
     const { tableId, ...song } = d;
