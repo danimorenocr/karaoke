@@ -50,6 +50,10 @@ enum EventType {
   PLAYBACK_SKIPPED
   PLAYBACK_FAILED
   FEEDBACK_SUBMITTED
+  // YouTube no deja incrustar el video, y resultado de bajarlo (nube o agente local)
+  SONG_BLOCKED
+  DOWNLOAD_COMPLETED
+  DOWNLOAD_FAILED
 }
 
 // OFF: solo suena lo que aprueba el DJ. AUTO: si la cola queda vacia, TONO pone musica normal (no karaoke).

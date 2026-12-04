@@ -4,6 +4,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.gateway';
 import { YoutubeModule } from '../youtube/youtube.module';
 import { YoutubeService } from '../youtube/youtube.service';
+import { Mailer } from '../auth/mailer';
+import { CookieAlertService } from './cookie-alert.service';
+import { DownloadRange, DownloadStatsService } from './downloads.service';
 import { EventsService } from './events.service';
 import { MetricsService } from './metrics.service';
 import { PlansService } from '../plans/plans.service';
@@ -42,6 +45,25 @@ class SuperStatsController {
   }
 }
 
+/** Canciones bloqueadas, descargas (nube/local), uso por establecimiento y alerta de cookies (super admin). */
+@Controller('super/downloads')
+@UseGuards(AuthGuard)
+@Roles('SUPER_ADMIN')
+class SuperDownloadsController {
+  constructor(private downloads: DownloadStatsService) {}
+
+  @Get()
+  get(@Query('range') range = '7d', @Query('tz') tz = '0') {
+    const r: DownloadRange = range === 'today' || range === '30d' ? range : '7d';
+    return this.downloads.compute(r, Math.max(-840, Math.min(840, Number(tz) || 0)));
+  }
+
+  @Get('alert')
+  alert() {
+    return this.downloads.cookieAlert();
+  }
+}
+
 /** Salud tecnica de la plataforma (solo super admin). */
 @Controller('super/metrics')
 @UseGuards(AuthGuard)
@@ -76,8 +98,8 @@ class SuperMetricsController {
 @Global()
 @Module({
   imports: [YoutubeModule],
-  controllers: [AdminStatsController, SuperStatsController, SuperMetricsController],
-  providers: [EventsService, MetricsService, StatsService],
-  exports: [EventsService, MetricsService],
+  controllers: [AdminStatsController, SuperStatsController, SuperDownloadsController, SuperMetricsController],
+  providers: [EventsService, MetricsService, StatsService, DownloadStatsService, CookieAlertService, Mailer],
+  exports: [EventsService, MetricsService, CookieAlertService],
 })
 export class StatsModule {}

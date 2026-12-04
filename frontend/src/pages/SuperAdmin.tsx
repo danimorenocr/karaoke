@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { useAction, useToast } from '../components/ui';
 import { EXPERIENCES } from '../experiences';
 import StatsPanel from '../components/StatsPanel';
+import DownloadStats, { CookieAlert } from '../components/DownloadStats';
 import { ACCENT, Badge, Btn, Card, Dialog, Empty, Field, Icon, NavItem, Shell } from '../components/kit';
 
 const EMPTY = { name: '', adminName: '', adminEmail: '', adminPassword: '' };
@@ -51,10 +52,11 @@ function Health() {
   );
 }
 
-type Tab = 'overview' | 'events' | 'businesses' | 'payments' | 'plans';
+type Tab = 'overview' | 'events' | 'downloads' | 'businesses' | 'payments' | 'plans';
 const NAV: NavItem[] = [
   { id: 'overview', label: 'Resumen', icon: 'home' },
   { id: 'events', label: 'Eventos', icon: 'chart' },
+  { id: 'downloads', label: 'Descargas y uso', icon: 'music' },
   { id: 'businesses', label: 'Establecimientos', icon: 'store' },
   { id: 'payments', label: 'Pagos', icon: 'card' },
   { id: 'plans', label: 'Planes', icon: 'card' },
@@ -62,6 +64,7 @@ const NAV: NavItem[] = [
 const HERO: Record<Tab, [string, string]> = {
   overview: ['Resumen', 'Estado general de la plataforma y de todos los establecimientos.'],
   events: ['Eventos', 'Gráficas de actividad de todos los establecimientos o de uno en particular.'],
+  downloads: ['Descargas y uso', 'Canciones que fallan, dónde se guardan y cuánto usa cada establecimiento.'],
   businesses: ['Establecimientos', 'Crea, suspende, reactiva o elimina los bares que usan TONO.'],
   payments: ['Pagos', 'Historial de pagos confirmados de todos los establecimientos.'],
   plans: ['Planes', 'Precios y qué incluye cada plan. Es lo que ven los clientes en la página y al registrarse.'],
@@ -322,6 +325,10 @@ export default function SuperAdmin() {
 
   return (
     <Shell nav={NAV} active={tab} onNav={(id) => setTab(id as Tab)} eyebrow="Super administración" title={title} subtitle={subtitle} org="Plataforma TONO">
+      <CookieAlert />
+
+      {tab === 'downloads' && <DownloadStats />}
+
       {tab === 'overview' && (
         <>
           <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">

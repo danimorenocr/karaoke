@@ -8,6 +8,8 @@ import { EventsService } from '../stats/events.service';
 import { PlansService } from '../plans/plans.service';
 import { AgentService } from '../agent/agent.module';
 import { CloudDownloaderService } from '../downloader/downloader.module';
+import { CookieAlertService } from '../stats/cookie-alert.service';
+import { isBotBlock } from '../stats/downloads.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -60,7 +62,7 @@ export class QueueService {
   private logos = new Map<string, { v: number; mime: string; buf: Buffer }>();
   private static LOGO_CACHE_BYTES = 16 * 1024 * 1024; // tope total de logos en memoria
 
-  constructor(private prisma: PrismaService, private rt: RealtimeService, private events: EventsService, private yt: YoutubeService, private plans: PlansService, private agents: AgentService, private cloud: CloudDownloaderService) {
+  constructor(private prisma: PrismaService, private rt: RealtimeService, private events: EventsService, private yt: YoutubeService, private plans: PlansService, private agents: AgentService, private cloud: CloudDownloaderService, private cookies: CookieAlertService) {
     this.rt.onChange(() => { this.gver++; });
     this.agents.onDownload((biz, kind, body) => { this.onAgentDownload(biz, kind, body).catch((e) => this.log.warn(`Descarga: ${e.message}`)); });
   }
@@ -876,6 +878,22 @@ export class QueueService {
     return rows.map((r) => ({ ...r, needsProbe: r.source === 'YOUTUBE' && !this.probed.has(r.id), willFail: this.willFail.has(r.id), downloading: this.downloading.has(r.id), downloadPct: this.dlPct.get(r.id) ?? 0 }));
   }
 
+  /** Estadisticas del super admin: que canciones bloquea YouTube y donde se recuperan. */
+  private trackBlocked(businessId: string, requestId: string, videoId: string) {
+    this.events.record({ businessId, type: 'SONG_BLOCKED', metadata: { requestId, videoId } });
+  }
+  private trackDownload(businessId: string, requestId: string, via: 'cloud' | 'local', failure?: string, cached?: boolean) {
+    const ok = failure === undefined;
+    const bot = !ok && isBotBlock(failure);
+    const record = () => this.events.record({
+      businessId,
+      type: ok ? 'DOWNLOAD_COMPLETED' : 'DOWNLOAD_FAILED',
+      metadata: { requestId, via, cached: !!cached, ...(ok ? {} : { reason: failure.slice(0, 300), bot }) },
+    });
+    if (via !== 'cloud') return record(); // las cookies solo afectan a la nube
+    this.cookies.check({ ok, bot, cached: !!cached }).catch((e) => this.log.warn(`Alerta de cookies: ${e.message}`)).finally(record);
+  }
+
   /** Solicitudes que el agente local esta bajando de YouTube (requestId -> businessId); no se reproducen hasta que terminan. */
   private downloading = new Map<string, string>();
   private dlPct = new Map<string, number>(); // avance (0-100) de cada descarga en curso
@@ -899,7 +917,7 @@ export class QueueService {
     this.downloading.set(r.id, businessId);
     // Si nadie responde en 10 min se da por perdida y se sigue como antes
     setTimeout(() => {
-      if (this.downloading.delete(r.id)) { this.dlPct.delete(r.id); this.dlFailed.add(r.id); this.rt.queueUpdated(businessId); }
+      if (this.downloading.delete(r.id)) { this.trackDownload(businessId, r.id, viaCloud ? 'cloud' : 'local', 'sin respuesta en 10 minutos'); this.dlPct.delete(r.id); this.dlFailed.add(r.id); this.rt.queueUpdated(businessId); }
     }, 10 * 60_000).unref?.();
     if (viaCloud) {
       this.log.log(`Descarga pedida a la nube: ${r.videoId}`);
@@ -916,15 +934,18 @@ export class QueueService {
       this.downloading.delete(requestId);
       this.dlPct.delete(requestId);
       this.dlFailed.add(requestId);
+      this.trackDownload(businessId, requestId, 'cloud', why);
       this.log.warn(`La nube no pudo bajar el video: ${why.slice(0, 200)}`);
       this.rt.queueUpdated(businessId);
     };
     try {
       let st = await this.cloud.start(videoId);
+      const cached = st.status === 'ready'; // ya estaba en R2: no hubo descarga nueva
       let errors = 0;
       while (waiting()) {
         if (st.status === 'ready') {
           this.downloading.delete(requestId);
+          this.trackDownload(businessId, requestId, 'cloud', undefined, cached);
           this.dlPct.delete(requestId);
           await this.locked(businessId, async (tx) => {
             const r = await tx.songRequest.findFirst({ where: { id: requestId, businessId, status: { in: ['PENDING', 'APPROVED'] } } });
@@ -961,11 +982,13 @@ export class QueueService {
     this.dlPct.delete(body.requestId);
     if (kind === 'failed') {
       this.dlFailed.add(body.requestId);
+      this.trackDownload(businessId, body.requestId, 'local', String(body.reason ?? ''));
       this.log.warn(`El agente no pudo bajar el video: ${String(body.reason ?? '').slice(0, 200)}`);
       this.rt.queueUpdated(businessId);
       return;
     }
     if (!body.id || !/^L[\w-]{10}$/.test(body.id)) { this.dlFailed.add(body.requestId); this.rt.queueUpdated(businessId); return; }
+    this.trackDownload(businessId, body.requestId, 'local');
     await this.locked(businessId, async (tx) => {
       const r = await tx.songRequest.findFirst({ where: { id: body.requestId, businessId, status: { in: ['PENDING', 'APPROVED'] } } });
       if (!r) return;
@@ -1009,6 +1032,7 @@ export class QueueService {
     if (this.probed.size > 3000) this.probed = new Set([...this.probed].slice(-1500));
     if (outcome !== 'error' || !(code === 100 || code === 101 || code === 150)) return { ok: true };
     this.willFail.add(r.id);
+    this.trackBlocked(businessId, r.id, r.videoId);
     if (this.willFail.size > 3000) this.willFail = new Set([...this.willFail].slice(-1500));
     await this.yt.markBlocked(r.videoId); // el Auto-DJ y las alternativas lo evitan
     if ((code === 101 || code === 150) && (await this.startDownload(businessId, r))) { /* el agente la baja: el panel muestra "Descargando" */ }
@@ -1171,7 +1195,10 @@ export class QueueService {
     // El 153 (referencia del reproductor) no se memoriza: no es del video, afectaria a todos por igual.
     if (code === 100 || code === 101 || code === 150) {
       const cur = await this.prisma.songRequest.findFirst({ where: { id: requestId, status: 'PLAYING' }, select: { videoId: true, source: true } });
-      if (cur && cur.source === 'YOUTUBE') await this.yt.markBlocked(cur.videoId);
+      if (cur && cur.source === 'YOUTUBE') {
+        await this.yt.markBlocked(cur.videoId);
+        this.trackBlocked(businessId, requestId, cur.videoId); // las estadisticas cuentan cada solicitud una vez
+      }
       // 101/150: si el agente local puede bajarla, no se descarta: espera en la cola mientras se descarga
       if (cur && cur.source === 'YOUTUBE' && (code === 101 || code === 150) && (await this.startDownload(businessId, { id: requestId, videoId: cur.videoId, source: cur.source }))) {
         return this.deferCurrent(businessId, requestId);
