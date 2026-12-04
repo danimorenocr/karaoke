@@ -831,7 +831,7 @@ export class QueueService {
   /**
    * Si el video no se puede incrustar (101/150) lo baja alguien en vez de saltarlo:
    *  1. el agente local del bar (plan con biblioteca local + "descarga automatica" + agente conectado), o
-   *  2. el servicio en la nube (Cloudflare: Container + R2, se borra a las 24 h) si el bar lo tiene activo.
+   *  2. el servicio en la nube (carpeta downloader/: videos en R2, se borran a las 24 h) si el bar lo tiene activo.
    * Cuando termina, la solicitud pasa a ser un video local/nube con su mesa y su puesto. false = no aplica (se sigue como antes).
    */
   private async startDownload(businessId: string, r: { id: string; videoId: string; source: string }) {
@@ -854,7 +854,7 @@ export class QueueService {
     return true;
   }
 
-  /** Pide el video al servicio de Cloudflare y consulta su avance cada 2 s hasta que queda en R2 (o falla / vence / se cancela). */
+  /** Pide el video al servicio de descargas y consulta su avance cada 2 s hasta que queda en R2 (o falla / vence / se cancela). */
   private async runCloudDownload(businessId: string, requestId: string, videoId: string) {
     const waiting = () => this.downloading.get(requestId) === businessId;
     const fail = (why: string) => {

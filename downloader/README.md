@@ -1,59 +1,43 @@
-# Servicio de descargas (Cloudflare)
+# Servicio de descargas (Railway + R2)
 
-Worker + Container (yt-dlp, ffmpeg, deno) + R2. Reemplaza al agente local para las canciones que YouTube no deja incrustar.
-
-```
-Backend (Railway) --POST /jobs {videoId}--> Worker --> Container (yt-dlp) 
-        ^  GET /jobs/:id (cada 2 s: avance)            |
-        |                                              v  el Worker pasa el mp4 a R2
-TV  <-------- GET /v/<videoId>.mp4 (Range) <-------- R2 (se borra a las 24 h)
-```
-
-## Desplegar
-
-Requisitos: cuenta de Cloudflare con plan **Workers Paid** (Containers lo exige), Docker Desktop abierto, `npm i` en esta carpeta.
-
-```bash
-cd downloader
-npx wrangler login
-npx wrangler r2 bucket create karaoke-videos
-npx wrangler r2 bucket lifecycle add karaoke-videos expire-24h videos/ --expire-days 1
-npx wrangler secret put API_KEY        # inventa una clave larga; la misma va al backend como DOWNLOADER_KEY
-npx wrangler deploy                    # construye la imagen con Docker y la sube
-```
-
-`wrangler deploy` imprime la URL (`https://karaoke-downloader.<tu-subdominio>.workers.dev`).
-
-En el backend (Railway) agrega:
+Reemplaza al agente local para las canciones que YouTube no deja incrustar.
 
 ```
-DOWNLOADER_URL=https://karaoke-downloader.<tu-subdominio>.workers.dev
+Backend --POST /jobs, GET /jobs/:id--> este servicio (yt-dlp + ffmpeg) --sube--> R2 (se borra a las 24 h)
+TV      --GET /v/<id>.mp4--> 302 a una URL firmada de R2 --> el video se reproduce directo desde R2
+```
+
+## 1. Cloudflare R2 (plan gratis de Workers; R2 tiene capa gratuita)
+
+1. R2 -> crear el bucket `karaoke-videos` (si ya existe, usarlo).
+2. R2 -> **Manage API Tokens** -> Create: permiso **Object Read & Write**, limitado a ese bucket. Copiar *Access Key ID* y *Secret Access Key* (se muestran una sola vez) y el *Account ID*.
+3. Opcional (respaldo del borrado): en el bucket, regla de ciclo de vida con prefijo `videos/`, borrar tras 1 dia.
+
+## 2. Railway
+
+1. En el proyecto: **New -> GitHub Repo** -> este repo.
+2. Settings -> **Root Directory** = `downloader` (Railway detecta el `Dockerfile`).
+3. Variables: las de `.env.example`.
+4. Settings -> Networking -> **Generate Domain**. Healthcheck path (opcional): `/health`.
+5. Opcional: Watch Paths = `downloader/**`.
+
+En el servicio del **backend** agregar:
+
+```
+DOWNLOADER_URL=https://<dominio-del-downloader>.up.railway.app
 DOWNLOADER_KEY=<la misma API_KEY>
 ```
 
-y aplica la migración `0027_cloud_download` (el `railway.json` ya corre las migraciones al desplegar, o `npx prisma migrate deploy`).
+## 3. Probar
 
-## Borrado a las 24 h
-
-Doble seguro: la regla de ciclo de vida del bucket (granularidad de días) y un cron horario del Worker que borra lo subido hace más de `TTL_HOURS` (24).
+```bash
+curl https://<dominio>/health
+curl -XPOST https://<dominio>/jobs -H "Authorization: Bearer $API_KEY" -H "content-type: application/json" -d '{"videoId":"dQw4w9WgXcQ"}'
+curl https://<dominio>/jobs/dQw4w9WgXcQ -H "Authorization: Bearer $API_KEY"     # repetir hasta "ready"
+curl -L -r 0-99 -o /dev/null -w "%{http_code}\n" https://<dominio>/v/dQw4w9WgXcQ.mp4   # 206
+```
 
 ## Si YouTube bloquea la descarga
 
-Las IP de datacenter a veces reciben "Sign in to confirm you're not a bot". Opciones (secretos opcionales):
-
-```bash
-npx wrangler secret put YT_COOKIES     # contenido de un cookies.txt (formato Netscape) de una cuenta de YouTube secundaria
-npx wrangler secret put YTDLP_PROXY    # p. ej. http://usuario:clave@proxy:puerto (proxy residencial)
-npx wrangler deploy
-```
-
-## Probar
-
-```bash
-curl https://<worker>/health
-curl -XPOST https://<worker>/jobs -H "Authorization: Bearer $API_KEY" -H "content-type: application/json" -d '{"videoId":"dQw4w9WgXcQ"}'
-curl https://<worker>/jobs/dQw4w9WgXcQ -H "Authorization: Bearer $API_KEY"     # repetir hasta "ready"
-curl -I https://<worker>/v/dQw4w9WgXcQ.mp4                                       # 200 + content-length
-curl -r 0-99 -o /dev/null -w "%{http_code}\n" https://<worker>/v/dQw4w9WgXcQ.mp4  # 206
-npx wrangler tail                                                                # logs en vivo
-```
+Las IP de datacenter a veces reciben "Sign in to confirm you're not a bot". Variables opcionales:
+`YT_COOKIES` (contenido de un cookies.txt formato Netscape, de una cuenta secundaria) o `YTDLP_PROXY` (`http://usuario:clave@host:puerto`, proxy residencial).

@@ -3,7 +3,7 @@ import { Global, Injectable, Logger, Module } from '@nestjs/common';
 export type CloudStatus = { status: 'running' | 'ready' | 'failed'; percent?: number; reason?: string };
 
 /**
- * Cliente del servicio de descargas desplegado en Cloudflare (Worker + Container con yt-dlp + R2).
+ * Cliente del servicio de descargas (carpeta downloader/, desplegado en Railway: yt-dlp + Cloudflare R2).
  * Los videos bajados quedan en R2 y se borran solos a las 24 h. Se activa con DOWNLOADER_URL y DOWNLOADER_KEY.
  */
 @Injectable()
@@ -14,7 +14,7 @@ export class CloudDownloaderService {
 
   get enabled() { return !!this.base && !!this.key; }
 
-  /** URL publica desde la que la TV reproduce el video (el Worker sirve R2 con soporte de Range). */
+  /** URL publica desde la que la TV reproduce el video (el servicio redirige a una URL firmada de R2). */
   urlFor(videoId: string) { return `${this.base}/v/${encodeURIComponent(videoId)}.mp4`; }
 
   private async call(path: string, init?: RequestInit): Promise<CloudStatus> {
@@ -31,7 +31,7 @@ export class CloudDownloaderService {
   /** Pide bajar el video (si ya esta en R2 responde "ready" al instante). */
   start(videoId: string) { return this.call('/jobs', { method: 'POST', body: JSON.stringify({ videoId }) }); }
 
-  /** Consulta el avance; al terminar, el Worker pasa el archivo a R2 antes de responder "ready". */
+  /** Consulta el avance; "ready" significa que ya esta en R2. */
   status(videoId: string) { return this.call(`/jobs/${encodeURIComponent(videoId)}`); }
 
   warnIfMisconfigured() {

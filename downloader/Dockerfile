@@ -1,4 +1,4 @@
-FROM --platform=linux/amd64 node:22-slim
+FROM node:22-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl unzip \
@@ -13,7 +13,7 @@ RUN curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_
  && yt-dlp --version && deno --version && ffmpeg -version | head -1
 
 WORKDIR /app
-COPY container/server.mjs ./server.mjs
-ENV PORT=8080
-EXPOSE 8080
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY server.mjs ./
 CMD ["node", "server.mjs"]
