@@ -117,13 +117,13 @@ export default function Tv() {
     return { has: !!p?.getPlayerState, active: st === PS?.PLAYING || st === PS?.PAUSED, paused: st === PS?.PAUSED || st === PS?.CUED || st === PS?.UNSTARTED, t: Number(p?.getCurrentTime?.() ?? 0), d: Number(p?.getDuration?.() ?? 0) };
   }
   function startPlayback(cur: any, startSec: number) {
-    if (cur.source === 'LOCAL') {
+    if (cur.source === 'LOCAL' || cur.source === 'CLOUD') { // LOCAL: agente del bar; CLOUD: video bajado a R2 (24 h)
       curSource.current = 'LOCAL';
       try { playerRef.current?.stopVideo?.(); } catch { /* */ }
       const v = videoRef.current;
       if (!v) return;
       v.onloadedmetadata = () => { if (startSec > 0 && isFinite(v.duration) && startSec < v.duration - 1) v.currentTime = startSec; };
-      v.src = `${LOCAL_AGENT}/video/${encodeURIComponent(cur.videoId)}`;
+      v.src = cur.source === 'CLOUD' && cur.mediaUrl ? cur.mediaUrl : `${LOCAL_AGENT}/video/${encodeURIComponent(cur.videoId)}`;
       v.play().catch((e) => { if (e?.name === 'NotAllowedError') setBlocked(true); });
     } else {
       curSource.current = 'YOUTUBE';
@@ -146,7 +146,7 @@ export default function Tv() {
     if (!armedRef.current || replacedRef.current) return;
     const cur = s.current;
     // El de YouTube solo tiene sus metodos (loadVideoById, etc.) despues de onReady; un video local no lo necesita
-    if (cur?.source !== 'LOCAL' && (!p || !readyRef.current)) return;
+    if (cur?.source !== 'LOCAL' && cur?.source !== 'CLOUD' && (!p || !readyRef.current)) return;
     if (!cur) {
       endHold();
       setBar(null);
@@ -467,7 +467,7 @@ export default function Tv() {
           ref={videoRef}
           playsInline
           className="absolute inset-x-0 bottom-0 top-[8vh] h-[92vh] w-full bg-black object-contain"
-          style={{ display: cur?.source === 'LOCAL' ? 'block' : 'none' }}
+          style={{ display: cur?.source === 'LOCAL' || cur?.source === 'CLOUD' ? 'block' : 'none' }}
           onPlaying={() => { setBlocked(false); setPlaying(true); }}
           onEnded={() => { if (curSource.current === 'LOCAL') onSongEnded(); }}
           onError={(e) => { if (curSource.current === 'LOCAL' && e.currentTarget.getAttribute('src')) report('error'); }}

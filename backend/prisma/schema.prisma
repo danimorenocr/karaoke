@@ -95,6 +95,8 @@ model Business {
   showQueue          Boolean        @default(true)
   // Si el agente local esta conectado, baja con yt-dlp los videos que YouTube no deja incrustar
   autoDownload       Boolean        @default(true)
+  // Si no hay agente local (o no esta el plan de biblioteca), las canciones bloqueadas se bajan en la nube (Cloudflare R2, 24 h)
+  cloudDownload      Boolean        @default(true)
   // Modo votacion: tras cada cancion los asistentes la califican (1-5) y el resultado sale en el aviso de la TV
   voteMode           Boolean        @default(false)
   voteSec            Int            @default(15)

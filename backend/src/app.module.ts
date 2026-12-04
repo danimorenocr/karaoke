@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './admin/admin.module';
 import { AgentModule } from './agent/agent.module';
+import { DownloaderModule } from './downloader/downloader.module';
 import { AuthModule } from './auth/auth.module';
 import { PlansModule } from './plans/plans.service';
 import { PrismaModule } from './prisma/prisma.service';
@@ -18,6 +19,7 @@ import { YoutubeModule } from './youtube/youtube.module';
     PrismaModule,
     PlansModule,
     AgentModule,
+    DownloaderModule,
     AuthModule,
     RealtimeModule,
     QueueModule,

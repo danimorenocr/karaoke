@@ -7,6 +7,7 @@ import { RealtimeService } from '../realtime/realtime.gateway';
 import { EventsService } from '../stats/events.service';
 import { PlansService } from '../plans/plans.service';
 import { AgentService } from '../agent/agent.module';
+import { CloudDownloaderService } from '../downloader/downloader.module';
 
 type Tx = Prisma.TransactionClient;
 
@@ -59,7 +60,7 @@ export class QueueService {
   private logos = new Map<string, { v: number; mime: string; buf: Buffer }>();
   private static LOGO_CACHE_BYTES = 16 * 1024 * 1024; // tope total de logos en memoria
 
-  constructor(private prisma: PrismaService, private rt: RealtimeService, private events: EventsService, private yt: YoutubeService, private plans: PlansService, private agents: AgentService) {
+  constructor(private prisma: PrismaService, private rt: RealtimeService, private events: EventsService, private yt: YoutubeService, private plans: PlansService, private agents: AgentService, private cloud: CloudDownloaderService) {
     this.rt.onChange(() => { this.gver++; });
     this.agents.onDownload((biz, kind, body) => { this.onAgentDownload(biz, kind, body).catch((e) => this.log.warn(`Descarga: ${e.message}`)); });
   }
@@ -290,6 +291,8 @@ export class QueueService {
       id: r.id,
       videoId: r.videoId,
       source: r.source,
+      // CLOUD: video bajado a R2 (se borra a las 24 h); la TV lo reproduce desde esta URL
+      mediaUrl: r.source === 'CLOUD' ? this.cloud.urlFor(r.videoId) : undefined,
       title: r.title,
       channel: r.channel,
       thumbnail: r.thumbnail,
@@ -802,23 +805,68 @@ export class QueueService {
   private dlFailed = new Set<string>();
 
   /**
-   * Si el video no se puede incrustar (101/150) y el bar tiene el agente local conectado, le pide bajarlo a su carpeta.
-   * Cuando termina, la solicitud pasa a ser un video local con su mesa y su puesto. false = no aplica (se sigue como antes).
+   * Si el video no se puede incrustar (101/150) lo baja alguien en vez de saltarlo:
+   *  1. el agente local del bar (plan con biblioteca local + "descarga automatica" + agente conectado), o
+   *  2. el servicio en la nube (Cloudflare: Container + R2, se borra a las 24 h) si el bar lo tiene activo.
+   * Cuando termina, la solicitud pasa a ser un video local/nube con su mesa y su puesto. false = no aplica (se sigue como antes).
    */
   private async startDownload(businessId: string, r: { id: string; videoId: string; source: string }) {
-    if (r.source === 'LOCAL' || this.dlFailed.has(r.id) || !/^[\w-]{11}$/.test(r.videoId)) return false;
+    if (r.source !== 'YOUTUBE' || this.dlFailed.has(r.id) || !/^[\w-]{11}$/.test(r.videoId)) return false;
     if (this.downloading.has(r.id)) return true;
-    if (!(await this.plans.has(businessId, 'localLibrary'))) return false;
-    const biz = await this.prisma.business.findUnique({ where: { id: businessId }, select: { autoDownload: true } });
-    if (!biz?.autoDownload) return false; // el bar la apago en Configuracion
-    if (!this.agents.requestDownload(businessId, { requestId: r.id, videoId: r.videoId })) return false;
+    const biz = await this.prisma.business.findUnique({ where: { id: businessId }, select: { autoDownload: true, cloudDownload: true } });
+    if (!biz) return false;
+    const viaAgent = biz.autoDownload && (await this.plans.has(businessId, 'localLibrary')) && this.agents.requestDownload(businessId, { requestId: r.id, videoId: r.videoId });
+    const viaCloud = !viaAgent && biz.cloudDownload && this.cloud.enabled;
+    if (!viaAgent && !viaCloud) return false;
     this.downloading.set(r.id, businessId);
-    // Si el agente no responde en 10 min se da por perdida y se sigue como antes
+    // Si nadie responde en 10 min se da por perdida y se sigue como antes
     setTimeout(() => {
       if (this.downloading.delete(r.id)) { this.dlPct.delete(r.id); this.dlFailed.add(r.id); this.rt.queueUpdated(businessId); }
     }, 10 * 60_000).unref?.();
-    this.log.log(`Descarga pedida al agente: ${r.videoId}`);
+    if (viaCloud) {
+      this.log.log(`Descarga pedida a la nube: ${r.videoId}`);
+      this.runCloudDownload(businessId, r.id, r.videoId).catch((e) => this.log.warn(`Descarga en la nube: ${e.message}`));
+    } else this.log.log(`Descarga pedida al agente: ${r.videoId}`);
     return true;
+  }
+
+  /** Pide el video al servicio de Cloudflare y consulta su avance cada 2 s hasta que queda en R2 (o falla / vence / se cancela). */
+  private async runCloudDownload(businessId: string, requestId: string, videoId: string) {
+    const waiting = () => this.downloading.get(requestId) === businessId;
+    const fail = (why: string) => {
+      if (!waiting()) return;
+      this.downloading.delete(requestId);
+      this.dlPct.delete(requestId);
+      this.dlFailed.add(requestId);
+      this.log.warn(`La nube no pudo bajar el video: ${why.slice(0, 200)}`);
+      this.rt.queueUpdated(businessId);
+    };
+    try {
+      let st = await this.cloud.start(videoId);
+      let errors = 0;
+      while (waiting()) {
+        if (st.status === 'ready') {
+          this.downloading.delete(requestId);
+          this.dlPct.delete(requestId);
+          await this.locked(businessId, async (tx) => {
+            const r = await tx.songRequest.findFirst({ where: { id: requestId, businessId, status: { in: ['PENDING', 'APPROVED'] } } });
+            if (!r) return;
+            await tx.songRequest.update({ where: { id: r.id }, data: { source: 'CLOUD', channel: 'En la nube' } });
+            this.probed.delete(r.id);
+            this.willFail.delete(r.id);
+            await this.promote(tx, r.sessionId);
+          });
+          return;
+        }
+        if (st.status === 'failed') return fail(String(st.reason ?? 'sin motivo'));
+        const pct = Math.max(0, Math.min(100, Math.round(Number(st.percent) || 0)));
+        if (pct !== this.dlPct.get(requestId)) { this.dlPct.set(requestId, pct); this.rt.downloadProgress(businessId, requestId, pct); }
+        await new Promise((res) => setTimeout(res, 2000));
+        try { st = await this.cloud.status(videoId); errors = 0; } catch (e: any) { if (++errors >= 5) return fail(e.message); }
+      }
+    } catch (e: any) {
+      fail(e.message);
+    }
   }
 
   private async onAgentDownload(businessId: string, kind: 'done' | 'failed' | 'progress', body: { requestId: string; id?: string; reason?: string; percent?: number }) {
@@ -878,7 +926,7 @@ export class QueueService {
       select: { id: true, status: true, videoId: true, source: true },
     });
     if (!r) throw new NotFoundException('Solicitud no encontrada');
-    if (r.source === 'LOCAL' || !['PENDING', 'APPROVED'].includes(r.status)) return { ok: true, ignored: true };
+    if (r.source !== 'YOUTUBE' || !['PENDING', 'APPROVED'].includes(r.status)) return { ok: true, ignored: true };
     this.probed.add(r.id);
     if (this.probed.size > 3000) this.probed = new Set([...this.probed].slice(-1500));
     if (outcome !== 'error' || !(code === 100 || code === 101 || code === 150)) return { ok: true };
@@ -904,7 +952,7 @@ export class QueueService {
       select: { id: true, status: true, videoId: true, title: true, source: true },
     });
     if (!r) throw new NotFoundException('Solicitud no encontrada');
-    if (r.source === 'LOCAL' || !['PENDING', 'APPROVED'].includes(r.status)) return { items: [] };
+    if (r.source !== 'YOUTUBE' || !['PENDING', 'APPROVED'].includes(r.status)) return { items: [] };
     const b = await this.prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { searchMode: true } });
     const mode = (await this.plans.has(businessId, 'searchAny')) ? b.searchMode : 'KARAOKE';
     const skip = new Set([r.videoId, ...(this.tried.get(r.id) ?? [])]);
@@ -954,7 +1002,7 @@ export class QueueService {
       select: { id: true, status: true, videoId: true, source: true },
     });
     if (!r) throw new NotFoundException('Solicitud no encontrada');
-    if (r.source === 'LOCAL' || !['PENDING', 'APPROVED'].includes(r.status)) return { ok: true, ignored: true };
+    if (r.source !== 'YOUTUBE' || !['PENDING', 'APPROVED'].includes(r.status)) return { ok: true, ignored: true };
     if (!/^[\w-]{11}$/.test(videoId) || videoId === r.videoId || (this.tried.get(r.id)?.has(videoId) ?? false)) {
       throw new BadRequestException('Esa version no vale para esta cancion');
     }
@@ -1044,9 +1092,9 @@ export class QueueService {
     // El 153 (referencia del reproductor) no se memoriza: no es del video, afectaria a todos por igual.
     if (code === 100 || code === 101 || code === 150) {
       const cur = await this.prisma.songRequest.findFirst({ where: { id: requestId, status: 'PLAYING' }, select: { videoId: true, source: true } });
-      if (cur && cur.source !== 'LOCAL') await this.yt.markBlocked(cur.videoId);
+      if (cur && cur.source === 'YOUTUBE') await this.yt.markBlocked(cur.videoId);
       // 101/150: si el agente local puede bajarla, no se descarta: espera en la cola mientras se descarga
-      if (cur && cur.source !== 'LOCAL' && (code === 101 || code === 150) && (await this.startDownload(businessId, { id: requestId, videoId: cur.videoId, source: cur.source }))) {
+      if (cur && cur.source === 'YOUTUBE' && (code === 101 || code === 150) && (await this.startDownload(businessId, { id: requestId, videoId: cur.videoId, source: cur.source }))) {
         return this.deferCurrent(businessId, requestId);
       }
     }
