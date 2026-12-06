@@ -26,6 +26,7 @@ const ICONS = {
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   tv: 'M3 6h18v12H3zM8 21h8',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  logout: 'M9 4H5a1 1 0 00-1 1v14a1 1 0 001 1h4M16 8l4 4-4 4M20 12H9',
   left: 'M15 6l-6 6 6 6',
   card: 'M3 6h18v12H3zM3 10h18M7 15h3',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
@@ -61,22 +62,25 @@ export function Brand({ size = 'md' }: { size?: 'md' | 'lg' }) {
   return <img src="/logo.png" alt="TONO" className={`mx-auto w-auto select-none ${size === 'lg' ? 'h-36' : 'h-24'}`} draggable={false} />;
 }
 
+import TonoLogo from './TonoLogo';
+
 export interface NavItem { id: string; label: string; icon: IconName }
 
 /** Pagina del panel: barra lateral + barra superior + cabecera con titulo. */
 export function Shell({
-  nav, active, onNav, eyebrow, title, subtitle, org, links = [], children, skin,
+  nav, active, onNav, eyebrow, title, subtitle, org, links = [], children, skin, hero,
 }: {
   nav: NavItem[]; active: string; onNav: (id: string) => void;
   eyebrow: string; title: string; subtitle: string;
   org: string; links?: [string, string, IconName][]; children: ReactNode;
   /** 'tono': estilo neón de la landing (solo cambia lo visual). */
   skin?: 'tono';
+  /** Si se pasa, reemplaza el titulo grande de la cabecera. */
+  hero?: ReactNode;
 }) {
   const tono = skin === 'tono';
   const acc = tono ? 'var(--neon)' : ACCENT;
   const user = auth.user();
-  const [menu, setMenu] = useState(false);
   // Barra lateral plegable (escritorio); se recuerda la eleccion
   const [open, setOpen] = useState(() => { try { return localStorage.getItem('sidebar') !== 'closed'; } catch { return true; } });
   const toggle = () => setOpen((v) => { try { localStorage.setItem('sidebar', v ? 'closed' : 'open'); } catch { /* sin almacenamiento */ } return !v; });
@@ -84,12 +88,12 @@ export function Shell({
   const logout = () => { auth.clear(); location.href = '/login'; };
 
   return (
-    <div className={tono ? 'tono-skin dj-skin min-h-screen' : 'min-h-screen bg-[#05060a] text-slate-100'} style={tono ? undefined : { fontFamily: "'Nunito', system-ui, sans-serif" }}>
+    <div className={tono ? 'tono-skin dj-skin min-h-screen' : 'min-h-screen bg-[#05060a] text-slate-100'} style={tono ? undefined : { fontFamily: "'Manrope', system-ui, sans-serif" }}>
       {/* Barra lateral (escritorio) */}
       <aside className={`fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-white/[0.07] ${tono ? 'dj-aside' : 'bg-[#08090e]'} ${open ? 'lg:flex' : ''}`}>
         <div className="relative px-5 pb-6 pt-7">
           {tono ? (
-            <Link to="/" className="dj-wordmark" aria-label="TONO">TONO<span>.</span></Link>
+            <Link to="/" className="mx-auto block w-fit" aria-label="TONO"><TonoLogo /></Link>
           ) : <Brand />}
           <button onClick={toggle} className="absolute right-2 top-2 rounded-lg p-1.5 text-slate-500 transition hover:bg-white/5 hover:text-slate-200" aria-label="Cerrar barra lateral" title="Cerrar barra lateral"><Icon name="left" className="h-4 w-4" /></button>
         </div>
@@ -115,35 +119,23 @@ export function Shell({
             ))}
           </div>
         )}
+        <div className="mt-auto border-t border-white/[0.07] p-3">
+          <div className="flex items-center gap-3 px-2 py-2">
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-bold ${tono ? 'dj-avatar' : 'bg-white/10'}`}>{initials}</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold">{user?.name}</div>
+              <div className="truncate text-xs text-slate-400">{org}</div>
+            </div>
+            <button onClick={logout} className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[color:var(--neon)] transition hover:bg-white/10" style={{ color: tono ? 'var(--neon)' : '#4ade80' }} aria-label="Cerrar sesión" title="Cerrar sesión"><Icon name="logout" /></button>
+          </div>
+        </div>
       </aside>
 
       <div className={open ? 'lg:pl-56' : ''}>
-        {/* Barra superior */}
-        <header className={`sticky top-0 z-20 flex items-center gap-3 ${tono ? 'dj-topbar' : 'bg-[#05060a]/90'} px-4 py-3.5 backdrop-blur sm:px-8`}>
-          {!open && (
-            <button onClick={toggle} className="hidden rounded-xl p-2.5 text-slate-300 transition hover:bg-white/5 hover:text-white lg:block" aria-label="Abrir barra lateral" title="Abrir barra lateral"><Icon name="menu" /></button>
-          )}
-          <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-2.5">
-            <span className="text-slate-300"><Icon name="store" /></span>
-            <span className="truncate text-sm font-semibold">{org}</span>
-          </div>
-          <div className="relative ml-auto flex items-center gap-4">
-            <button onClick={() => setMenu((v) => !v)} className="flex items-center gap-3 rounded-2xl px-2 py-1 transition hover:bg-white/5" aria-haspopup="menu" aria-expanded={menu}>
-              <span className={`grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${tono ? 'dj-avatar' : 'bg-white/10'}`}>{initials}</span>
-              <span className="hidden text-sm font-medium sm:block">{user?.name}</span>
-              <Icon name="down" className="h-4 w-4 text-slate-400" />
-            </button>
-            {menu && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
-                <div className="absolute right-0 top-14 z-20 w-56 rounded-2xl border border-white/10 bg-[#0d1017] p-2 shadow-2xl" role="menu">
-                  <div className="px-3 py-2 text-xs text-slate-400">{user?.role === 'SUPER_ADMIN' ? 'Super administrador' : user?.role === 'ADMIN' ? 'Administrador' : 'DJ'}</div>
-                  <button onClick={logout} className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-red-300 hover:bg-red-500/10" role="menuitem">Cerrar sesión</button>
-                </div>
-              </>
-            )}
-          </div>
-        </header>
+        {/* Boton para reabrir la barra lateral (escritorio) */}
+        {!open && (
+          <button onClick={toggle} className="fixed left-3 top-3 z-40 hidden rounded-xl border border-white/10 bg-black/40 p-2.5 text-slate-300 backdrop-blur transition hover:bg-white/10 hover:text-white lg:block" aria-label="Abrir barra lateral" title="Abrir barra lateral"><Icon name="menu" /></button>
+        )}
 
         {/* Navegacion en pantallas pequenas */}
         <nav className="flex gap-1 overflow-x-auto border-b border-white/[0.07] px-3 py-2 lg:hidden">
@@ -152,19 +144,22 @@ export function Shell({
               <span style={active === n.id ? { color: acc } : undefined}><Icon name={n.icon} className="h-4 w-4" /></span>{n.label}
             </button>
           ))}
+          <button onClick={logout} className="flex shrink-0 items-center rounded-xl px-4 py-2.5 text-green-400" aria-label="Cerrar sesión" title="Cerrar sesión"><Icon name="logout" className="h-4 w-4" /></button>
         </nav>
 
         {/* Cabecera */}
-        <section className="relative overflow-hidden" style={{ background: tono ? 'radial-gradient(50% 140% at 90% 0%, color-mix(in oklab, var(--hot) 18%, transparent), transparent 70%)' : `radial-gradient(50% 140% at 90% 0%, ${ACCENT}14, transparent 70%)` }}>
+        {hero ? (
+          /* Fija arriba al hacer scroll para que no se pierda de vista */
+          <div className="sticky top-0 z-20 px-5 pb-3 pt-4 backdrop-blur sm:px-8" style={{ background: 'color-mix(in oklab, var(--background) 94%, transparent)' }}>{hero}</div>
+        ) : (
+        <section className="relative overflow-hidden">
           <div className="relative z-10 px-5 pb-4 pt-9 sm:px-8 sm:pt-11">
             <div className="text-xs font-bold uppercase tracking-[.25em]" style={{ color: tono ? 'var(--hot)' : ACCENT }}>{eyebrow}</div>
-            <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl" style={{ color: tono ? 'var(--foreground)' : '#f5ecdc' }}>{title}{tono && <span style={{ color: 'var(--neon)' }}>.</span>}</h1>
+            <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl" style={{ color: tono ? 'var(--foreground)' : '#f5f3f7' }}>{title}{tono && <span style={{ color: 'var(--neon)' }}>.</span>}</h1>
             <p className={`mt-2 max-w-xl text-[15px] ${tono ? 'text-[color:var(--muted-foreground)]' : 'text-slate-300'}`}>{subtitle}</p>
           </div>
-          <p className="pointer-events-none absolute right-8 top-1/2 hidden -translate-y-1/2 -rotate-6 text-right text-3xl leading-tight text-slate-200 xl:block" style={{ fontFamily: "'Caveat', cursive" }}>
-            Tu karaoke,<br />tu estilo <span style={{ color: tono ? 'var(--hot)' : ACCENT }}><Icon name="heart" className="inline h-7 w-7 align-[-.1em]" /></span>
-          </p>
         </section>
+        )}
 
         <main key={active} className="shell-main page-in px-5 py-7 sm:px-8">{children}</main>
       </div>
@@ -181,7 +176,7 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
   }, [onClose]);
   return createPortal(
     <div className="fixed inset-0 z-50 flex overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`m-auto w-full ${wide ? 'max-w-3xl' : 'max-w-md'} rounded-3xl border border-white/10 bg-[#0d1017] shadow-2xl`} onClick={(e) => e.stopPropagation()}>
+      <div className={`m-auto w-full ${wide ? 'max-w-3xl' : 'max-w-md'} rounded-2xl border border-white/10 bg-[#14101c] shadow-2xl`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
           <h2 className="text-lg font-bold">{title}</h2>
           <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white" aria-label="Cerrar"><Icon name="close" className="h-5 w-5" /></button>

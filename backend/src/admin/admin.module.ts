@@ -1,9 +1,10 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsHexColor, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
-import * as bcrypt from 'bcryptjs';
+import { assertStrongPassword, hashPassword, PASSWORD_MAX, PASSWORD_MIN } from '../auth/password';
 import { randomBytes } from 'crypto';
 import { AuthGuard, AuthUser, CurrentUser, Roles } from '../auth/auth';
 import { PrismaService } from '../prisma/prisma.service';
+import { getPaymentInfo, savePaymentInfo } from '../payments/payment-settings';
 import { RealtimeService } from '../realtime/realtime.gateway';
 import { allowedExperiences, EXPERIENCE_IDS } from '../experiences';
 import { FEATURE_IDS, FEATURES, PlansService } from '../plans/plans.service';
@@ -16,7 +17,7 @@ class CreateBusinessDto {
   @IsString() @MinLength(2) @MaxLength(80) name: string;
   @IsString() @MinLength(2) adminName: string;
   @IsEmail() adminEmail: string;
-  @IsString() @MinLength(8) adminPassword: string;
+  @IsString() @MinLength(PASSWORD_MIN) @MaxLength(PASSWORD_MAX) adminPassword: string;
 }
 class ProviderDto {
   @IsIn(['YOUTUBE', 'GOOGLE']) provider: 'YOUTUBE' | 'GOOGLE';
@@ -49,6 +50,12 @@ class PlanDto {
   @IsOptional() @IsBoolean() highlight?: boolean;
   @IsOptional() @IsBoolean() active?: boolean;
 }
+class PaymentSettingsDto {
+  @IsOptional() @IsString() @MaxLength(20) whatsapp?: string;
+  @IsOptional() @IsString() @MaxLength(120) holder?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(8) methods?: { name: string; value: string }[];
+  @IsOptional() @IsString() @MaxLength(1_500_000) @Matches(/^data:image\/(png|jpe?g|webp);base64,/) qrImage?: string | null;
+}
 class TrialDto {
   @IsInt() @Min(1) @Max(365) days: number;
 }
@@ -72,7 +79,7 @@ class UpdateBusinessDto {
   @IsOptional() @IsBoolean() voteMode?: boolean;
   @IsOptional() @IsInt() @Min(5) @Max(60) voteSec?: number;
   @IsOptional() @IsIn(['SONG', 'TABLE']) voteScope?: 'SONG' | 'TABLE';
-  @IsOptional() @IsIn(['KARAOKE', 'ANY']) searchMode?: 'KARAOKE' | 'ANY';
+  @IsOptional() @IsIn(['KARAOKE', 'ANY', 'MUSIC']) searchMode?: 'KARAOKE' | 'ANY' | 'MUSIC';
 }
 class TableDto {
   @IsString() @MinLength(1) @MaxLength(40) name: string;
@@ -96,7 +103,7 @@ class UpdateTableDto {
 class CreateStaffDto {
   @IsString() @MinLength(2) name: string;
   @IsEmail() email: string;
-  @IsString() @MinLength(8) password: string;
+  @IsString() @MinLength(PASSWORD_MIN) @MaxLength(PASSWORD_MAX) password: string;
 }
 class UpdateEmailDto {
   @IsEmail() email: string;
@@ -106,14 +113,18 @@ class UpdateEmailDto {
 class AdminService {
   constructor(private prisma: PrismaService, private rt: RealtimeService, private plans: PlansService) {}
 
+  paymentSettings() { return getPaymentInfo(this.prisma); }
+  savePaymentSettings(d: { whatsapp?: string; holder?: string; methods?: unknown; qrImage?: string | null }) { return savePaymentInfo(this.prisma, d); }
+
   async createBusiness(dto: CreateBusinessDto) {
     const email = dto.adminEmail.toLowerCase();
+    assertStrongPassword(dto.adminPassword, email, dto.adminName, dto.name);
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Ese correo ya esta registrado');
     return this.prisma.business.create({
       data: {
         name: dto.name,
         slug: `${slugify(dto.name)}-${randomBytes(2).toString('hex')}`,
-        users: { create: { name: dto.adminName, email, passwordHash: await bcrypt.hash(dto.adminPassword, 10), role: 'ADMIN' } },
+        users: { create: { name: dto.adminName, email, passwordHash: await hashPassword(dto.adminPassword), role: 'ADMIN' } },
       },
     });
   }
@@ -295,7 +306,7 @@ class AdminService {
       [dto.tvBanner !== undefined || dto.tvInterludeSec !== undefined, 'tvBanner'],
       [dto.autoApprove === true, 'autoApprove'],
       [dto.voteMode === true, 'voting'],
-      [dto.searchMode === 'ANY', 'searchAny'],
+      [dto.searchMode === 'ANY' || dto.searchMode === 'MUSIC', 'searchAny'],
     ];
     for (const [used, f] of need) if (used) await this.plans.require(businessId, f);
     const data: any = { ...dto };
@@ -373,9 +384,10 @@ class AdminService {
   async createDj(businessId: string, dto: CreateStaffDto) {
     await this.plans.require(businessId, 'staff');
     const email = dto.email.toLowerCase();
+    assertStrongPassword(dto.password, email, dto.name);
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Ese correo ya esta registrado');
     const u = await this.prisma.user.create({
-      data: { businessId, name: dto.name, email, passwordHash: await bcrypt.hash(dto.password, 10), role: 'DJ' },
+      data: { businessId, name: dto.name, email, passwordHash: await hashPassword(dto.password), role: 'DJ' },
     });
     return { id: u.id, name: u.name, email: u.email, role: u.role, active: u.active };
   }
@@ -426,6 +438,8 @@ class SuperController {
   @Post('plans') addPlan(@Body() b: PlanDto) { return this.s.createPlan(b); }
   @Patch('plans/:id') editPlan(@Param('id') id: string, @Body() b: PlanDto) { return this.s.updatePlan(id, b); }
   @Delete('plans/:id') removePlan(@Param('id') id: string) { return this.s.deletePlan(id); }
+  @Get('payment-settings') paymentSettings() { return this.s.paymentSettings(); }
+  @Put('payment-settings') savePaymentSettings(@Body() b: PaymentSettingsDto) { return this.s.savePaymentSettings(b); }
   @Get('payments') payments() { return this.s.listPayments(); }
   @Get('businesses/:id/payments') businessPayments(@Param('id') id: string) { return this.s.listBusinessPayments(id); }
   @Delete('businesses/:id') remove(@Param('id') id: string) { return this.s.deleteBusiness(id); }

@@ -30,6 +30,16 @@ export class Mailer {
     await this.tx.sendMail({ from: process.env.MAIL_FROM || `TONO <${process.env.SMTP_USER}>`, to, subject, text, html });
   }
 
+  verifyEmail(code: string) {
+    const text = `Tu codigo para verificar tu correo y empezar tu prueba gratis de TONO es ${code}. Vence en 10 minutos.`;
+    const html = `<div style="font-family:Arial,sans-serif;max-width:420px;margin:auto;padding:24px;background:#0a0710;color:#f5f3f7;border-radius:16px">
+      <h2 style="margin:0 0 8px">Verifica tu correo</h2>
+      <p style="color:#9aa3b2">Usa este código para empezar tu prueba gratis de TONO. Vence en 10 minutos.</p>
+      <p style="font-size:36px;letter-spacing:10px;font-weight:800;color:#c0f447;margin:18px 0">${code}</p>
+      <p style="color:#9aa3b2;font-size:12px">Si no lo pediste, ignora este correo.</p></div>`;
+    return { subject: `${code} es tu código de TONO`, text, html };
+  }
+
   otpEmail(code: string) {
     const text = `Tu codigo para recuperar tu contrasena de TONO es ${code}. Vence en 10 minutos. Si no lo pediste, ignora este correo.`;
     const html = `<div style="font-family:Arial,sans-serif;max-width:420px;margin:auto;padding:24px;background:#05060a;color:#f5ecdc;border-radius:16px">

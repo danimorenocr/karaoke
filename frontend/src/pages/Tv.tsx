@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import TonoMark from '../components/TonoMark';
 import { api, connectSocket } from '../lib/api';
 
 declare global {
@@ -410,7 +411,8 @@ export default function Tv() {
   const votePhase = inCompetition && elapsed < voteSec! * 1000;
   const scorePhase = inCompetition && !votePhase && scoreSec > 0 && !!vt?.ranking;
   const bannerPhase = transition && hasBanner && !!bar && !showNext && !voteExpected;
-  const fallbackInterlude = transition && !bannerPhase && !votePhase && !scorePhase; // ya paso la imagen / la votacion: pantalla con la mesa que sigue
+  const interludeOn = Number(state?.business?.tvInterludeSec ?? 8) > 0; // con 0 segundos no hay aviso entre canciones
+  const fallbackInterlude = interludeOn && transition && !bannerPhase && !votePhase && !scorePhase; // ya paso la imagen / la votacion: pantalla con la mesa que sigue
   const voteLeft = votePhase && bar && voteSec != null ? Math.max(0, Math.ceil((bar.start + voteSec * 1000 - Date.now()) / 1000)) : 0;
   useEffect(() => { if (votePhase) chime('in'); }, [votePhase]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (scorePhase) chime('score'); }, [scorePhase]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -423,21 +425,21 @@ export default function Tv() {
   }, [transition, cur?.id]);
 
   return (
-    <div className="fixed inset-0 text-white" style={{ background: tvBg }}>
+    <div className="fixed inset-0 text-[#f5f3f7]" style={{ background: tvBg }}>
       <style>{`
               @keyframes tv-in{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
               @keyframes tv-glow{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}
               @keyframes tv-eq{0%,100%{height:12%}50%{height:100%}}
-              @keyframes tv-pulse{0%,100%{box-shadow:0 0 0 0 #a9b8ff66}50%{box-shadow:0 0 0 18px transparent}}
+              @keyframes tv-pulse{0%,100%{box-shadow:0 0 0 0 #c0f44766}50%{box-shadow:0 0 0 18px transparent}}
               .tv-idle>*{animation:tv-in .9s both cubic-bezier(.2,.7,.2,1)}
               .tv-idle>*:nth-child(3){animation-delay:.12s}.tv-idle>*:nth-child(4){animation-delay:.24s}.tv-idle>*:nth-child(5){animation-delay:.36s}.tv-idle>*:nth-child(6){animation-delay:.48s}
               .tv-idle>.tv-glow{animation:tv-glow 6s ease-in-out infinite}
               .tv-btn{animation:tv-pulse 2.4s infinite;transition:transform .2s,filter .2s}.tv-btn:hover{transform:scale(1.04);filter:brightness(1.08)}.tv-btn:active{transform:scale(.97)}
-              .tv-eq i{display:block;width:.6rem;border-radius:9px;background:#a9b8ff;animation:tv-eq 1.2s ease-in-out infinite}
+              .tv-eq i{display:block;width:.6rem;border-radius:9px;background:#c0f447;animation:tv-eq 1.2s ease-in-out infinite}
               @keyframes tv-kb{from{opacity:0;transform:scale(.96)}15%{opacity:1}to{opacity:1;transform:scale(1.03)}}
-              @keyframes tv-next{0%,100%{box-shadow:0 0 0 0 #a9b8ff55}50%{box-shadow:0 0 60px 6px #a9b8ff33}}
+              @keyframes tv-next{0%,100%{box-shadow:0 0 0 0 #c0f44755}50%{box-shadow:0 0 60px 6px #c0f44733}}
               @keyframes tv-bar{from{width:0}to{width:100%}}
-      .tv-bar{background:#a9b8ff;box-shadow:0 0 14px #a9b8ffaa;animation:tv-bar linear both}
+      .tv-bar{background:#c0f447;box-shadow:0 0 14px #c0f447aa;animation:tv-bar linear both}
       .tv-banner-anim{animation:tv-kb 12s ease-out both}
               @keyframes tv-up{from{opacity:0;transform:translateY(5vh) scale(.97)}to{opacity:1;transform:none}}
               @keyframes tv-ring{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.9);opacity:0}}
@@ -449,13 +451,13 @@ export default function Tv() {
               @media (prefers-reduced-motion:reduce){.tv-idle *,.tv-banner-anim{animation:none!important}}
             `}</style>
       {replaced && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-[#05060a] p-8 text-center" style={{ fontFamily: "'Nunito', system-ui, sans-serif" }}>
-          <div className="grid h-20 w-20 place-items-center rounded-3xl" style={{ background: '#a9b8ff22', color: '#a9b8ff' }}><svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 6h18v12H3zM8 21h8" /></svg></div>
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-[#05060a] p-8 text-center" style={{ fontFamily: "'Manrope', system-ui, sans-serif" }}>
+          <div className="grid h-20 w-20 place-items-center rounded-3xl" style={{ background: '#c0f44722', color: '#c0f447' }}><svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 6h18v12H3zM8 21h8" /></svg></div>
           <div className="text-3xl font-bold">Otra pantalla tomó el control</div>
           <p className="max-w-lg text-lg text-zinc-400">
             Se abrió el karaoke en otra pantalla, así que esta se detuvo para no duplicar el sonido. Si prefieres usar esta, pulsa el botón.
           </p>
-          <button onClick={() => location.reload()} className="rounded-2xl bg-[#a9b8ff] px-10 py-4 text-2xl font-extrabold text-[#0b1030] hover:brightness-110">
+          <button onClick={() => location.reload()} className="rounded-2xl bg-[#c0f447] px-10 py-4 text-2xl font-extrabold text-[#0a0710] hover:brightness-110">
             Usar esta pantalla
           </button>
         </div>
@@ -484,7 +486,7 @@ export default function Tv() {
         {bigImg && (
           <div
             className={`pointer-events-none absolute inset-0 z-[5] overflow-hidden bg-[#1c1c20] transition-opacity duration-500 ${bannerPhase ? 'opacity-100' : 'opacity-0'}`}
-            style={{ fontFamily: "'Nunito', system-ui, sans-serif" }}
+            style={{ fontFamily: "'Manrope', system-ui, sans-serif" }}
           >
             <img src={bigImg} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-70 blur-[90px]" draggable={false} />
             <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/25 to-black/70" />
@@ -492,11 +494,11 @@ export default function Tv() {
               <img key={bannerPhase ? (bar?.start ?? cur?.id) : 'off'} src={bigImg} alt="" className={`max-h-[68vh] max-w-[80vw] object-contain shadow-[0_30px_80px_rgba(0,0,0,.55)] ${bannerPhase ? 'tv-banner-anim' : ''}`} draggable={false} />
             </div>
             <div className="absolute inset-x-0 bottom-[7vh] text-center text-2xl font-semibold text-slate-200/90 md:text-3xl">
-              Pide tu canción desde tu mesa · <span className="font-bold text-[#a9c0ff]">escanea el QR</span>
+              Pide tu canción desde tu mesa · <span className="font-bold text-[#c0f447]">escanea el QR</span>
             </div>
             <div className="absolute bottom-[3.5vh] right-[4vw] flex items-baseline gap-3 text-slate-300/80">
               <span className="text-xl font-semibold md:text-2xl">con</span>
-              <span className="text-3xl font-black tracking-[0.2em] md:text-5xl" style={{ color: '#e8e4dc' }}>TONO</span>
+              <span className="text-3xl font-black tracking-[0.2em] md:text-5xl" style={{ color: '#f5f3f7' }}>TONO</span>
             </div>
           </div>
         )}
@@ -508,7 +510,7 @@ export default function Tv() {
           const title = vt?.title ?? cur?.title ?? '';
           const who = vt ? vt.tableName : cur?.auto ? null : cur?.tableName;
           return (
-            <div key={bar.start} className="tv-up absolute inset-0 z-[15] overflow-hidden text-center" style={{ fontFamily: "'Nunito', system-ui, sans-serif", background: tvBg }}>
+            <div key={bar.start} className="tv-up absolute inset-0 z-[15] overflow-hidden text-center" style={{ fontFamily: "'Manrope', system-ui, sans-serif", background: tvBg }}>
               <div className="tv-glow absolute left-1/2 top-[42%] h-[85vmin] w-[85vmin] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl" style={{ background: 'radial-gradient(circle,#fbbf2433,transparent 65%)' }} />
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-[2.2vh] px-[6vw] pb-[10vh]">
                 <img src={logoSrc} alt="" className="h-[13vh] max-w-[40vw] object-contain drop-shadow-[0_10px_30px_rgba(0,0,0,.5)]" draggable={false} />
@@ -537,7 +539,7 @@ export default function Tv() {
               </div>
               <div className="absolute inset-x-0 bottom-[3.2vh] px-[6vw] text-center">
                 <div className="text-xl font-semibold text-slate-200 md:text-3xl">
-                  Escanea el QR de tu mesa y <span className="font-extrabold text-amber-300">califica la actuación</span> · la votación cierra en <span className="font-extrabold tabular-nums text-white">{voteLeft}s</span>
+                  Escanea el QR de tu mesa y <span className="font-extrabold text-amber-300">califica la actuación</span> · la votación cierra en <span className="font-extrabold tabular-nums text-[#f5f3f7]">{voteLeft}s</span>
                 </div>
                 <div className="mx-auto mt-3 h-3 w-full max-w-4xl overflow-hidden rounded-full bg-white/15">
                   <div className="tv-bar h-full" style={{ animationDuration: `${voteSec * 1000}ms`, background: '#fbbf24', boxShadow: '0 0 14px #fbbf24aa' }} />
@@ -556,7 +558,7 @@ export default function Tv() {
           const gained = (vt.dist as number[]).reduce((a, c, i) => a + c * (i + 1), 0);
           const tile = ['linear-gradient(90deg,#f59e0b,#fbbf24)', 'linear-gradient(90deg,#94a3b8,#cbd5e1)', 'linear-gradient(90deg,#b45309,#d97706)'];
           return (
-            <div key={bar.start} className="absolute inset-0 z-[15] overflow-hidden text-center" style={{ fontFamily: "'Nunito', system-ui, sans-serif", background: tvBg }}>
+            <div key={bar.start} className="absolute inset-0 z-[15] overflow-hidden text-center" style={{ fontFamily: "'Manrope', system-ui, sans-serif", background: tvBg }}>
               <div className="tv-glow absolute left-1/2 top-[35%] h-[90vmin] w-[90vmin] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl" style={{ background: 'radial-gradient(circle,#fbbf2430,transparent 65%)' }} />
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-[2.5vh] px-[6vw]">
                 <img src={logoSrc} alt="" className="tv-up h-[20vh] max-w-[55vw] object-contain drop-shadow-[0_12px_40px_rgba(0,0,0,.55)]" draggable={false} />
@@ -582,17 +584,17 @@ export default function Tv() {
 
         {/* Interlude, fase 2: quien sigue y que va a cantar */}
         {fallbackInterlude && armed && !blocked && cur && (
-          <div className="absolute inset-0 z-10 overflow-hidden bg-[#07080f] text-center" style={{ fontFamily: "'Nunito', system-ui, sans-serif" }}>
+          <div className="absolute inset-0 z-10 overflow-hidden bg-[#07080f] text-center" style={{ fontFamily: "'Manrope', system-ui, sans-serif" }}>
             <img src={bigImg} alt="" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-30 blur-[100px]" draggable={false} />
-            <div className="tv-glow absolute left-1/2 top-[46%] h-[80vmin] w-[80vmin] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl" style={{ background: 'radial-gradient(circle,#7c8cff40,transparent 65%)' }} />
+            <div className="tv-glow absolute left-1/2 top-[46%] h-[80vmin] w-[80vmin] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl" style={{ background: 'radial-gradient(circle,#c0f44740,transparent 65%)' }} />
             <div key={cur.id} className="tv-up absolute inset-0 flex flex-col items-center justify-center gap-[3vh] px-[6vw] pb-[8vh]">
-              <div className="text-2xl font-bold uppercase tracking-[0.4em] text-[#a9b8ff] md:text-4xl">{cur.auto ? 'Sigue' : 'Sigue la mesa'}</div>
+              <div className="text-2xl font-bold uppercase tracking-[0.4em] text-[#c0f447] md:text-4xl">{cur.auto ? 'Sigue' : 'Sigue la mesa'}</div>
               <div className="max-w-[88vw] truncate bg-gradient-to-b from-white to-[#c9d2ff] bg-clip-text pb-2 text-7xl font-black leading-tight tracking-tight text-transparent md:text-[9rem]">
                 {cur.auto ? 'La música de TONO' : cur.tableName}
               </div>
               {!cur.auto && (
                 <div className="flex max-w-[84vw] items-center gap-4 rounded-full border border-white/15 bg-white/[0.07] px-8 py-4 backdrop-blur-md">
-                  <svg viewBox="0 0 24 24" className="h-8 w-8 shrink-0 text-[#a9b8ff]" fill="currentColor" aria-hidden><path d="M9 18V5l12-2v13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+                  <svg viewBox="0 0 24 24" className="h-8 w-8 shrink-0 text-[#c0f447]" fill="currentColor" aria-hidden><path d="M9 18V5l12-2v13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
                   <span className="truncate text-3xl font-bold text-slate-100 md:text-5xl">{cur.title}</span>
                 </div>
               )}
@@ -603,16 +605,16 @@ export default function Tv() {
               )}
             </div>
             <div className="absolute inset-x-0 bottom-[4.5vh] text-center text-xl font-semibold text-slate-300/80 md:text-2xl">
-              Pide tu canción desde tu mesa · <span className="font-bold text-[#a9c0ff]">escanea el QR</span>
+              Pide tu canción desde tu mesa · <span className="font-bold text-[#c0f447]">escanea el QR</span>
             </div>
           </div>
         )}
 
         {(!armed || idle || blocked) && (
-          <div className="tv-idle absolute inset-0 z-10 flex flex-col items-center justify-center gap-7 overflow-hidden bg-[#05060a] p-8 text-center" style={{ fontFamily: "'Nunito', system-ui, sans-serif" }}>
-            <div className="tv-glow pointer-events-none absolute left-1/2 top-1/2 h-[70vmin] w-[70vmin] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl" style={{ background: 'radial-gradient(circle,#a9b8ff33,transparent 65%)' }} />
+          <div className="tv-idle absolute inset-0 z-10 flex flex-col items-center justify-center gap-7 overflow-hidden bg-[#05060a] p-8 text-center" style={{ fontFamily: "'Manrope', system-ui, sans-serif" }}>
+            <div className="tv-glow pointer-events-none absolute left-1/2 top-1/2 h-[70vmin] w-[70vmin] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl" style={{ background: 'radial-gradient(circle,#c0f44733,transparent 65%)' }} />
             <img src={logo ?? '/logo.png'} alt={state?.business?.name ?? 'TONO'} className="relative h-28 w-auto max-w-[60vw] object-contain md:h-40" draggable={false} />
-            <div className="relative text-6xl font-black tracking-tight md:text-8xl" style={{ color: '#f5ecdc' }}>{state?.business?.name ?? 'Karaoke'}</div>
+            <div className="relative text-6xl font-black tracking-tight md:text-8xl" style={{ color: '#f5f3f7' }}>{state?.business?.name ?? 'Karaoke'}</div>
             {err && <div className="relative rounded-2xl border border-red-400/30 bg-red-500/15 px-6 py-3 text-xl text-red-200">{err}</div>}
             {noSession ? (
               <div className="relative flex items-center gap-4 text-2xl text-slate-300 md:text-3xl">
@@ -620,17 +622,17 @@ export default function Tv() {
                 Esperando que el DJ inicie la sesión…
               </div>
             ) : !armed ? (
-              <button onClick={start} className="tv-btn relative rounded-full px-14 py-6 text-3xl font-extrabold text-[#0b1030] md:text-4xl" style={{ background: '#a9b8ff' }}>
+              <button onClick={start} className="tv-btn relative rounded-full px-14 py-6 text-3xl font-extrabold text-[#0a0710] md:text-4xl" style={{ background: '#c0f447' }}>
                 Iniciar transmisión
               </button>
             ) : blocked ? (
-              <button onClick={() => { unlockAudio(); enginePlay(); setBlocked(false); }} className="tv-btn relative rounded-full px-14 py-6 text-3xl font-extrabold text-[#0b1030] md:text-4xl" style={{ background: '#a9b8ff' }}>
+              <button onClick={() => { unlockAudio(); enginePlay(); setBlocked(false); }} className="tv-btn relative rounded-full px-14 py-6 text-3xl font-extrabold text-[#0a0710] md:text-4xl" style={{ background: '#c0f447' }}>
                 Pulsa para continuar
               </button>
             ) : cur && cur.id !== finishedId ? (
               <div key={cur.id} className="relative flex flex-col items-center gap-3">
-                <div className="text-xl font-bold uppercase tracking-[0.3em] text-[#a9b8ff] md:text-3xl">{cur.auto ? 'Sigue' : 'Sigue la mesa'}</div>
-                <div className="tv-next rounded-3xl border border-[#a9b8ff]/40 bg-[#a9b8ff]/10 px-12 py-4 text-6xl font-black md:text-8xl" style={{ color: '#f5ecdc' }}>
+                <div className="text-xl font-bold uppercase tracking-[0.3em] text-[#c0f447] md:text-3xl">{cur.auto ? 'Sigue' : 'Sigue la mesa'}</div>
+                <div className="tv-next rounded-3xl border border-[#c0f447]/40 bg-[#c0f447]/10 px-12 py-4 text-6xl font-black md:text-8xl" style={{ color: '#f5f3f7' }}>
                   {cur.auto ? 'La música de TONO' : cur.tableName}
                 </div>
                 {!cur.auto && <div className="max-w-3xl truncate text-xl text-slate-300 md:text-3xl">{cur.title}</div>}
@@ -655,26 +657,25 @@ export default function Tv() {
       )}
 
       {/* Cabecera fija: logo del local, cancion y mesa a la izquierda; siguiente y marca TONO a la derecha */}
-      {cur && !transition && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-[8vh] min-h-[60px] items-center justify-between gap-6 px-[2.2vw]" style={{ fontFamily: "'Nunito', system-ui, sans-serif", background: tvBg }}>
+      {cur && (!transition || (!interludeOn && !votePhase && !scorePhase && !inCompetition)) && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-[8vh] min-h-[60px] items-center justify-between gap-6 px-[2.2vw]" style={{ fontFamily: "'Manrope', system-ui, sans-serif", background: tvBg }}>
           <div className="flex min-w-0 items-center gap-5">
             <img src={logoSrc} alt="" className="h-[5.5vh] max-h-12 min-h-[36px] w-auto max-w-[14vw] shrink-0 rounded-md bg-black object-contain" draggable={false} />
             <div className="h-[4.5vh] w-px shrink-0 bg-white/15" />
             <div className="min-w-0">
-              <div className="truncate text-2xl font-extrabold leading-tight text-white md:text-3xl">{cur.title}</div>
+              <div className="truncate text-2xl font-extrabold leading-tight text-[#f5f3f7] md:text-3xl">{cur.title}</div>
             </div>
           </div>
           <div className="flex min-w-0 shrink-0 items-center gap-5">
             {!cur.auto && cur.tableName && (
-              <span className="shrink-0 rounded-full bg-[#a9c0ff] px-5 py-1 text-2xl font-extrabold text-[#0b1030] md:text-3xl">{cur.tableName}</span>
+              <span className="shrink-0 rounded-full bg-[#c0f447] px-5 py-1 text-2xl font-extrabold text-[#0a0710] md:text-3xl">{cur.tableName}</span>
             )}
-            <img src="/favicon.png" alt="TONO" className="h-[5.5vh] max-h-11 min-h-[32px] w-auto rounded-xl opacity-90" draggable={false} />
+            <TonoMark className="h-[6vh] max-h-14 min-h-[36px]" />
           </div>
         </div>
       )}
       <div className="pointer-events-none absolute right-4 top-16 z-30 flex gap-2">
         {!online && <div className="rounded bg-red-700 px-3 py-1 text-sm">Sin conexion</div>}
-        {state?.session?.paused && <div className="rounded bg-amber-600 px-3 py-1 text-sm">En pausa</div>}
       </div>
     </div>
   );

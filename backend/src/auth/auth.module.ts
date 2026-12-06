@@ -1,12 +1,14 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Global, Injectable, Module, OnModuleDestroy, OnModuleInit, Post, ServiceUnavailableException, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
-import { IsEmail, IsIn, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthGuard, AuthUser, CurrentUser } from './auth';
 import { Mailer } from './mailer';
+import { getPaymentInfo } from '../payments/payment-settings';
+import { assertStrongPassword, hashPassword, PASSWORD_MAX, PASSWORD_MIN } from './password';
 
 class LoginDto {
   @IsEmail() email: string;
@@ -20,7 +22,7 @@ class ForgotDto {
 class ResetDto {
   @IsEmail() email: string;
   @IsString() @Matches(/^[0-9]{6}$/, { message: 'El codigo tiene 6 digitos' }) code: string;
-  @IsString() @MinLength(8) @MaxLength(100) password: string;
+  @IsString() @MinLength(PASSWORD_MIN) @MaxLength(PASSWORD_MAX) password: string;
 }
 
 const OTP_TTL_MS = 10 * 60_000;
@@ -32,10 +34,34 @@ class RegisterDto {
   @IsString() @MinLength(2) @MaxLength(80) businessName: string;
   @IsString() @MinLength(2) @MaxLength(80) name: string;
   @IsEmail() email: string;
-  @IsString() @MinLength(8) @MaxLength(100) password: string;
+  @IsString() @MinLength(PASSWORD_MIN) @MaxLength(PASSWORD_MAX) password: string;
   @IsString() @Matches(/^\+?[0-9 ()-]{7,18}$/, { message: 'Numero de WhatsApp invalido' }) phone: string;
   @IsString() @MaxLength(80) plan: string;
+  // Karaoke (pausa de 8 s entre canciones) o bar (sin pausa: 0 s)
+  @IsOptional() @IsIn(['KARAOKE', 'BAR']) venueType?: 'KARAOKE' | 'BAR';
+  // Entra por la prueba gratis: se activa de inmediato por TRIAL_DAYS y luego se cobra
+  @IsOptional() @IsBoolean() trial?: boolean;
+  // Codigo de 6 digitos enviado al correo (obligatorio en la prueba gratis)
+  @IsOptional() @IsString() @Matches(/^[0-9]{6}$/, { message: 'El codigo tiene 6 digitos' }) code?: string;
 }
+
+class VerifyEmailDto {
+  @IsEmail() email: string;
+}
+
+/** Codigo de verificacion sin guardar nada: HMAC del correo y de la ventana de 10 min en que se pidio (vale la actual y la anterior). */
+const verifyBucket = (t = Date.now()) => Math.floor(t / OTP_TTL_MS);
+const verifyCodeFor = (email: string, bucket: number) => {
+  const n = createHmac('sha256', String(process.env.JWT_SECRET)).update(`verify:${email}:${bucket}`).digest().readUInt32BE(0) % 1_000_000;
+  return String(n).padStart(6, '0');
+};
+const verifyCodeOk = (email: string, code: string) => [verifyBucket(), verifyBucket() - 1].some((b) => {
+  const a = Buffer.from(verifyCodeFor(email, b));
+  const c = Buffer.from(code);
+  return a.length === c.length && timingSafeEqual(a, c);
+});
+
+const TRIAL_DAYS = 7;
 
 const slugify = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'bar';
@@ -74,10 +100,42 @@ class AuthController {
     };
   }
 
+  private statsCache?: { at: number; data: { activeBusinesses: number; totalRequests: number; liveTables: number } };
+
+  /** Cifras publicas para la landing (en vivo): establecimientos activos, canciones pedidas y mesas participando ahora. */
+  @Get('stats')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async publicStats() {
+    if (this.statsCache && Date.now() - this.statsCache.at < 10_000) return this.statsCache.data;
+    const [activeBusinesses, totalRequests, live] = await Promise.all([
+      this.prisma.business.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.songRequest.count(),
+      this.prisma.songRequest.groupBy({ by: ['tableId'], where: { tableId: { not: null }, session: { status: 'ACTIVE', business: { status: 'ACTIVE' } } } }),
+    ]);
+    const data = { activeBusinesses, totalRequests, liveTables: live.length };
+    this.statsCache = { at: Date.now(), data };
+    return data;
+  }
+
+  /** Datos para pagar (medios, titular, QR y WhatsApp del comprobante): los edita el super admin. */
+  @Get('payment-info')
+  paymentInfo() { return getPaymentInfo(this.prisma); }
+
   /** Planes visibles en la landing y el registro. */
   @Get('plans')
   plans() {
     return this.prisma.plan.findMany({ where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
+  }
+
+  /** Prueba gratis: envia al correo el codigo para verificar que es suyo. */
+  @Post('verify-email')
+  @Throttle({ default: { limit: 4, ttl: 60_000 } })
+  async verifyEmailCode(@Body() dto: VerifyEmailDto) {
+    const email = dto.email.toLowerCase();
+    if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Ese correo ya esta registrado');
+    const m = this.mailer.verifyEmail(verifyCodeFor(email, verifyBucket()));
+    await this.mailer.send(email, m.subject, m.text, m.html);
+    return { ok: true };
   }
 
   /** Autoregistro: crea el establecimiento (pendiente de pago) y su cuenta de administrador. */
@@ -85,19 +143,37 @@ class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async register(@Body() dto: RegisterDto) {
     const email = dto.email.toLowerCase();
+    assertStrongPassword(dto.password, email, dto.name, dto.businessName);
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Ese correo ya esta registrado');
     if (!(await this.prisma.plan.findFirst({ where: { id: dto.plan, active: true } }))) throw new BadRequestException('Plan no disponible');
+    if (dto.trial && !(dto.code && verifyCodeOk(email, dto.code))) throw new BadRequestException('El código del correo es incorrecto o venció. Pide uno nuevo.');
+    const phone = dto.phone.trim();
+    // Una sola prueba gratis por WhatsApp
+    if (dto.trial && (await this.prisma.business.findFirst({ where: { phone }, select: { id: true } }))) {
+      throw new ConflictException('Ese WhatsApp ya tiene una cuenta. Inicia sesión o escríbenos para activar tu plan.');
+    }
+    const paidUntil = dto.trial ? new Date(Date.now() + TRIAL_DAYS * 86_400_000) : null;
     const business = await this.prisma.business.create({
       data: {
         name: dto.businessName.trim(),
         slug: `${slugify(dto.businessName)}-${randomBytes(2).toString('hex')}`,
-        phone: dto.phone.trim(),
+        phone,
         plan: dto.plan,
-        status: 'PENDING_PAYMENT',
-        users: { create: { name: dto.name.trim(), email, passwordHash: await bcrypt.hash(dto.password, 10), role: 'ADMIN' } },
+        ...(dto.venueType === 'BAR' ? { tvInterludeSec: 0 } : {}),
+        status: dto.trial ? 'ACTIVE' : 'PENDING_PAYMENT',
+        ...(paidUntil ? { paidUntil, payments: { create: { plan: dto.plan, amount: 0, days: TRIAL_DAYS, paidUntil } } } : {}),
+        users: { create: { name: dto.name.trim(), email, passwordHash: await hashPassword(dto.password), role: 'ADMIN' } },
       },
       include: { users: true },
     });
+    if (dto.trial) {
+      // Prueba gratis: entra de una vez (el aviso de vencimiento y la pantalla de pago llegan al final de los días)
+      const admin = business.users[0];
+      return {
+        token: await this.jwt.signAsync({ sub: admin.id }),
+        user: { id: admin.id, name: admin.name, role: admin.role, businessId: business.id, businessName: business.name },
+      };
+    }
     // No hay sesion hasta que se confirme el pago (el super admin activa el establecimiento)
     return { pendingPayment: true, businessName: business.name, plan: business.plan };
   }
@@ -143,13 +219,25 @@ class AuthController {
     if (!r) throw bad('no hay un codigo pendiente (se pidio otro, ya se uso o se borro)');
     if (r.expiresAt < new Date()) throw bad('el codigo vencio');
     if (r.attempts >= OTP_MAX_ATTEMPTS) throw bad('demasiados intentos con este codigo');
+    assertStrongPassword(dto.password, user.email, user.name);
     await this.prisma.passwordReset.update({ where: { id: r.id }, data: { attempts: { increment: 1 } } });
     const a = Buffer.from(otpHash(dto.code, user.id));
     const b = Buffer.from(r.codeHash);
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw bad(`el codigo no coincide (intento ${r.attempts + 1} de ${OTP_MAX_ATTEMPTS})`);
-    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(dto.password, 10) } });
+    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(dto.password) } });
     await this.prisma.passwordReset.deleteMany({ where: { userId: user.id } });
     return { ok: true };
+  }
+
+  /** Plan del establecimiento del usuario y lo que cuesta (para mostrar cuánto debe pagar). */
+  @Get('my-plan')
+  @UseGuards(AuthGuard)
+  async myPlan(@CurrentUser() user: AuthUser) {
+    if (!user.businessId) return null;
+    const b = await this.prisma.business.findUnique({ where: { id: user.businessId }, select: { plan: true } });
+    if (!b?.plan) return null;
+    const p = await this.prisma.plan.findUnique({ where: { id: b.plan }, select: { id: true, name: true, price: true } });
+    return p ?? null;
   }
 
   @Get('me')

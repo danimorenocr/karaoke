@@ -8,7 +8,7 @@ import ConfirmSheet from '../../core/ConfirmSheet';
 
 /**
  * Experiencia "Clásica": conversacion minimalista con la identidad de la landing de Tono
- * (fondo noche, acento lavanda, Nunito, tarjetas redondeadas y botones en pastilla).
+ * (fondo noche, acento lavanda, Manrope, tarjetas redondeadas y botones en pastilla).
  * "Que cancion quieres cantar?" -> buscar -> elegir video -> confirmar -> cargando -> listo.
  */
 
@@ -29,7 +29,7 @@ function onColor(hex: string) {
   return l > 0.6 ? C.ink : '#ffffff';
 }
 const CSS = `
-.cl{font-family:'Nunito',system-ui,sans-serif}
+.cl{font-family:'Manrope',system-ui,sans-serif}
 .cl-card{transition:border-color .25s,background .25s,transform .25s}
 .cl-card:active{background:${C.card2}}
 @media (hover:hover){.cl-card:hover{border-color:var(--ac)}}
@@ -158,7 +158,7 @@ export default function Classic({ k }: ExperienceProps) {
       {step === 'confirm' && picked && (
         <ConfirmSheet
           song={picked.song} tableName={state.table.name} slot={holding + 1} max={state.maxPending}
-          theme={{ surface: C.card, fg: C.cream, mute: C.mute, line: 'rgba(255,255,255,.12)', accent, onAccent: on, radius: 26, font: "'Nunito', system-ui, sans-serif" }}
+          theme={{ surface: C.card, fg: C.cream, mute: C.mute, line: 'rgba(255,255,255,.12)', accent, onAccent: on, radius: 26, font: "'Manrope', system-ui, sans-serif" }}
           onConfirm={confirm} onCancel={() => setStep('results')}
         />
       )}

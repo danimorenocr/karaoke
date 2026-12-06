@@ -3,6 +3,7 @@ import { api, auth, connectSocket, fmtDuration } from '../lib/api';
 import { Thumb, useAction, useToast } from '../components/ui';
 import DjSearch from '../components/DjSearch';
 import SongProbe, { ProbeOutcome } from '../components/SongProbe';
+import TableSelect from '../components/TableSelect';
 import SongProgress from '../components/SongProgress';
 import { Btn, Icon, NavItem, Shell } from '../components/kit';
 import ExpiryNotice from '../components/ExpiryNotice';
@@ -61,7 +62,7 @@ const NAV: NavItem[] = [
   { id: 'history', label: 'Recientes', icon: 'history' },
 ];
 const HERO: Record<Tab, [string, string]> = {
-  live: ['En vivo', 'Controla lo que suena, aprueba solicitudes y ordena la cola.'],
+  live: ['En vivo', ''],
   tables: ['Mesas', 'Mira cuántas canciones espera cada mesa y desvincula las que ya se fueron.'],
   history: ['Recientes', 'Lo último que pasó en esta sesión. Puedes reintentar cualquier canción.'],
 };
@@ -354,14 +355,64 @@ export default function Dj() {
       </div>
     );
   };
-  /** Boton para desplegar alternativas junto a la marca "Va a fallar". */
-  const altBtn = (r: any) =>
-    r.willFail && !alts[r.id] ? (
-      <button onClick={() => findAlts(r.id)} className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 font-semibold text-slate-100 hover:bg-white/15">Buscar otra versión</button>
-    ) : null;
   const [title, subtitle] = HERO[tab];
   const links: [string, string, 'tv' | 'home'][] = [['/tv', 'Pantalla TV', 'tv']];
   if (user?.role === 'ADMIN') links.push(['/admin', 'Panel admin', 'home']);
+
+  const nowPlaying = session && tab === 'live' ? (
+    <section className="dj-now overflow-hidden rounded-2xl border" data-paused={session.paused ? '' : undefined}>
+      <div className="dj-now-label flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-wider">
+        <span>{session.paused ? 'En pausa' : 'Sonando ahora'}</span>
+      </div>
+      {s.current ? (
+        <>
+        <div className="flex flex-wrap items-center gap-5 px-5 pb-5">
+          <Thumb src={s.current.thumbnail} className="h-24 w-40 !rounded-xl" />
+          <div className="min-w-0 flex-1 basis-60">
+            <div className="dj-now-title line-clamp-2 text-xl font-bold leading-tight">{s.current.title}</div>
+            <div className="mt-1 text-sm text-slate-300">
+              {s.current.tableName} {s.current.durationSec ? `· ${fmtDuration(s.current.durationSec)}` : ''}
+            </div>
+            {s.queue[0] && <div className="mt-2 truncate text-xs text-slate-400">Sigue: {s.queue[0].title} · {s.queue[0].tableName}</div>}
+          </div>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-2">
+              <Btn onClick={togglePause}><span className="inline-flex items-center gap-2"><Icon name={session.paused ? 'play' : 'pause'} className="h-4 w-4" />{session.paused ? 'Reanudar' : 'Pausar'}</span></Btn>
+              <Btn onClick={reloadSong}><span className="inline-flex items-center gap-2"><Icon name="reload" className="h-4 w-4" />Recargar</span></Btn>
+              <Btn kind="danger" onClick={() => act('POST', '/dj/playback/skip')}><span className="inline-flex items-center gap-2"><Icon name="skip" className="h-4 w-4" />Saltar</span></Btn>
+            </div>
+            <SongProgress compact positionSec={Number(session.positionSec ?? 0)} durationSec={s.current.durationSec} paused={!!session.paused} fetchedAt={fetchedAt} />
+          </div>
+        </div>
+        </>
+      ) : hold ? (
+        <div className="px-5 pb-6">
+          {holdArmed ? (
+            <div className="flex flex-wrap items-center gap-4">
+              <Btn kind="accent" className={`px-5 py-2.5 ${hold.waiting > 0 ? 'animate-pulse' : ''}`} onClick={() => act('POST', '/dj/playback/resume')}>
+                <span className="inline-flex items-center gap-2"><Icon name="play" className="h-4 w-4" />Reanudar cola{hold.waiting > 0 ? ` (${hold.waiting})` : ''}</span>
+              </Btn>
+              <p className="min-w-60 flex-1 text-sm text-slate-300">
+                {hold.waiting > 0
+                  ? `${hold.waiting === 1 ? 'Hay 1 canción esperando' : `Hay ${hold.waiting} canciones esperando`}.`
+                  : 'Cola en espera: la próxima canción que llegue no sonará sola. Púlsalo para volver al karaoke.'}
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-300">
+              Se acabó la cola. Si llega una canción en los próximos <b className="tabular-nums text-white">{holdLeft} s</b> suena sola; después esperará a que pulses «Reanudar cola».
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="px-5 pb-6 text-sm text-slate-300">
+          {session.tvStarted
+            ? 'No suena nada. Cuando haya canciones aprobadas empezarán solas.'
+            : 'La TV aún no ha pulsado “Iniciar karaoke”. Abre la pantalla TV del bar y púlsalo para empezar.'}
+        </p>
+      )}
+    </section>
+  ) : null;
 
   const historyList = (
     s.history.length === 0 ? (
@@ -411,21 +462,31 @@ export default function Dj() {
   );
 
   return (
-    <Shell skin="tono" nav={NAV} active={tab} onNav={(id) => setTab(id as Tab)} eyebrow="Panel DJ" title={title} subtitle={subtitle} org={s.business.name} links={links}>
+    <Shell skin="tono" nav={NAV} active={tab} onNav={(id) => setTab(id as Tab)} eyebrow="Panel DJ" title={title} subtitle={subtitle} org={s.business.name} links={links} hero={nowPlaying}>
       {/* Reproductor oculto: prueba que YouTube deje reproducir cada cancion antes de que llegue a la TV */}
       <ExpiryNotice paidUntil={s.business.paidUntil} />
       <SongProbe items={probeItems} onResult={reportProbe} />
-      {/* Estado y control de sesion */}
+      {/* Estado y control de sesion (solo en En vivo) */}
+      {tab === 'live' && (
       <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-[color:var(--border)] pb-5">
-        <p className="flex flex-wrap items-center gap-2 text-sm">
+        <p className="flex flex-wrap items-center gap-2 text-sm empty:hidden">
           {[
             online ? null : <b key="o" className="font-medium text-red-300">Sin conexión</b>,
-            <span key="t" className={tvConnected ? '' : 'text-amber-300'}>{tvConnected ? 'TV conectada' : 'TV desconectada'}</span>,
-            session ? <span key="s">{session.requestsOpen ? 'Solicitudes abiertas' : 'Solicitudes bloqueadas'}</span> : null,
-            <span key="a">{s.business.autoApprove ? 'Aprobación automática' : 'Aprobación manual'}</span>,
             s.business.autoDjMode === 'AUTO' ? <span key="dj">Auto-DJ (música normal)</span> : null,
           ].filter(Boolean).map((x: any) => <span key={x.key} data-chip-status={x.key === 't' && !tvConnected ? 'warn' : x.key === 't' ? 'ok' : x.key === 'o' ? 'bad' : undefined} className="dj-chip">{x}</span>)}
         </p>
+  {tvDown && (
+    <div className="min-w-0 flex-1 basis-72 flex items-center gap-3 rounded-2xl border border-white/10 bg-[color:var(--card)] px-4 py-3 shadow-lg" role="alert">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2" style={{ borderColor: 'var(--hot)', color: 'var(--hot)' }}><Icon name="tv" className="h-4 w-4" /></span>
+      <p className="min-w-0 truncate text-sm"><span className="font-semibold text-white">La pantalla de TV se desconectó.</span> <span className="text-slate-400">Se reconecta sola al volver el internet.</span></p>
+    </div>
+  )}
+  {!tvDown && session?.tvStarted && tvConnected && !s.tvArmed && (
+    <div className="min-w-0 flex-1 basis-72 flex items-center gap-3 rounded-2xl border border-white/10 bg-[color:var(--card)] px-4 py-3 shadow-lg">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-amber-400 text-amber-400"><Icon name="tv" className="h-4 w-4" /></span>
+      <p className="min-w-0 truncate text-sm"><span className="font-semibold text-white">La TV no está reproduciendo.</span> <span className="text-slate-400">Falta pulsar “Iniciar karaoke” en esa pantalla.</span></p>
+    </div>
+  )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {session ? (
             <>
@@ -449,17 +510,6 @@ export default function Dj() {
           )}
         </div>
       </div>
-
-      {tvDown && (
-        <div className="dj-alert mb-6 rounded-2xl px-5 py-3 text-center text-sm font-semibold" role="alert">
-          <Icon name="warn" className="mr-2 inline h-5 w-5 align-[-.2em]" />La pantalla de TV se desconectó. Revisa el internet o el navegador de la TV; al volver se reconecta sola
-          (si recargaron la página, hay que pulsar “Iniciar karaoke” otra vez).
-        </div>
-      )}
-      {!tvDown && session?.tvStarted && tvConnected && !s.tvArmed && (
-        <div className="mb-6 rounded-2xl border border-amber-400/30 bg-amber-500/15 px-5 py-3 text-center text-sm text-amber-100">
-          La TV está abierta pero no está reproduciendo: falta pulsar “Iniciar karaoke” en esa pantalla.
-        </div>
       )}
 
       {!session ? (
@@ -472,61 +522,9 @@ export default function Dj() {
       ) : (
         <>
           {tab === 'live' && (
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <div className="space-y-6">
-                <section className="dj-now overflow-hidden rounded-3xl border">
-                  <div className="dj-now-label flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-wider">
-                    <span>Sonando ahora</span>
-                    {session.paused && <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-amber-300">En pausa</span>}
-                  </div>
-                  {s.current ? (
-                    <>
-                    <div className="flex flex-wrap items-center gap-5 px-5 pb-5">
-                      <Thumb src={s.current.thumbnail} className="h-24 w-40 !rounded-xl" />
-                      <div className="min-w-0 flex-1 basis-60">
-                        <div className="dj-now-title line-clamp-2 text-xl font-bold leading-tight">{s.current.title}</div>
-                        <div className="mt-1 text-sm text-slate-300">
-                          {s.current.tableName} {s.current.durationSec ? `· ${fmtDuration(s.current.durationSec)}` : ''}
-                        </div>
-                        {s.queue[0] && <div className="mt-2 truncate text-xs text-slate-400">Sigue: {s.queue[0].title} · {s.queue[0].tableName}</div>}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Btn onClick={togglePause}><span className="inline-flex items-center gap-2"><Icon name={session.paused ? 'play' : 'pause'} className="h-4 w-4" />{session.paused ? 'Reanudar' : 'Pausar'}</span></Btn>
-                        <Btn onClick={reloadSong}><span className="inline-flex items-center gap-2"><Icon name="reload" className="h-4 w-4" />Recargar</span></Btn>
-                        <Btn kind="danger" onClick={() => act('POST', '/dj/playback/skip')}><span className="inline-flex items-center gap-2"><Icon name="skip" className="h-4 w-4" />Saltar</span></Btn>
-                      </div>
-                    </div>
-                    <SongProgress positionSec={Number(session.positionSec ?? 0)} durationSec={s.current.durationSec} paused={!!session.paused} fetchedAt={fetchedAt} />
-                    </>
-                  ) : hold ? (
-                    <div className="px-5 pb-6">
-                      {holdArmed ? (
-                        <div className="flex flex-wrap items-center gap-4">
-                          <Btn kind="accent" className={`px-5 py-2.5 ${hold.waiting > 0 ? 'animate-pulse' : ''}`} onClick={() => act('POST', '/dj/playback/resume')}>
-                            <span className="inline-flex items-center gap-2"><Icon name="play" className="h-4 w-4" />Reanudar cola{hold.waiting > 0 ? ` (${hold.waiting})` : ''}</span>
-                          </Btn>
-                          <p className="min-w-60 flex-1 text-sm text-slate-300">
-                            {hold.waiting > 0
-                              ? `${hold.waiting === 1 ? 'Hay 1 canción esperando' : `Hay ${hold.waiting} canciones esperando`}. No suena sola para no montarse encima de la música externa: púlsalo cuando estés listo.`
-                              : 'Cola en espera: la próxima canción que llegue no sonará sola. Púlsalo para volver al karaoke.'}
-                          </p>
-                        </div>
-                      ) : (
-                        <p className="text-sm text-slate-300">
-                          Se acabó la cola. Si llega una canción en los próximos <b className="tabular-nums text-white">{holdLeft} s</b> suena sola; después esperará a que pulses «Reanudar cola».
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="px-5 pb-6 text-sm text-slate-300">
-                      {session.tvStarted
-                        ? 'No suena nada. Cuando haya canciones aprobadas empezarán solas.'
-                        : 'La TV aún no ha pulsado “Iniciar karaoke”. Abre la pantalla TV del bar y púlsalo para empezar.'}
-                    </p>
-                  )}
-                </section>
-
-                <DjSearch tables={s.tables} mode={s.business.searchMode} onAdded={load} toast={toast} />
+                <DjSearch tables={s.tables} mode={s.business.searchMode === 'KARAOKE' ? 'KARAOKE' : 'ANY'} onAdded={load} toast={toast} />
 
                 {s.business.autoDjMode === 'AUTO' && (
                   <Card title="Géneros del Auto-DJ">
@@ -549,6 +547,7 @@ export default function Dj() {
                   </Card>
                 )}
 
+                {(!s.business.autoApprove || s.pending.length > 0) && (
                 <Card title="Por aprobar" count={s.pending.length}>
                   {s.pending.length === 0 ? (
                     <p className="p-6 text-center text-sm text-slate-500">Sin solicitudes pendientes.</p>
@@ -564,8 +563,7 @@ export default function Dj() {
                               {r.durationSec ? <span className="ml-2">{fmtDuration(r.durationSec)}</span> : null}
                               {r.needsProbe && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-300">Comprobando…</span>}
                               {r.downloading && <span className="ml-2 rounded bg-sky-500/20 px-1.5 py-0.5 font-medium text-sky-300" title="YouTube no la deja reproducir; el agente del bar la está bajando">Descargando {Math.round(dlPct[r.id] ?? r.downloadPct ?? 0)}%</span>}
-                              {r.willFail && !r.downloading && <span className="ml-2 rounded bg-red-500/20 px-1.5 py-0.5 font-medium text-red-300" title="YouTube no deja reproducir este video aquí; si se pone en la TV, va a fallar">Va a fallar</span>}
-                              {altBtn(r)}
+                              {r.willFail && !r.downloading && <span className="ml-2 rounded bg-red-500/20 px-1.5 py-0.5 font-medium text-red-300" title="YouTube no deja reproducir este video aquí; si se pone en la TV, va a fallar">Falla</span>}
                             </div>
                             {altBlock(r)}
                           </div>
@@ -576,6 +574,7 @@ export default function Dj() {
                     </div>
                   )}
                 </Card>
+                )}
               </div>
 
               <Card title="Cola de reproducción" count={s.queue.length + (s.autoQueue?.length ?? 0)} className="self-start">
@@ -640,21 +639,19 @@ export default function Dj() {
                                 {r.needsProbe && <div className="text-xs text-amber-300">Comprobando…</div>}
                                 {r.downloading && <div className="text-xs font-semibold text-sky-300">Descargando en el bar… sonará cuando termine</div>}
                                 {r.downloading && dlBar(r)}
-                                {r.willFail && !r.downloading && <div className="text-xs font-semibold text-red-300">Va a fallar · YouTube la bloquea{altBtn(r)}</div>}
+                                {r.willFail && !r.downloading && <div className="text-xs font-semibold text-red-300">Falla · YouTube la bloquea</div>}
                                 {altBlock(r)}
                               </div>
-                              <div className="ml-auto flex gap-1">
-                                <select
+                              <div className="ml-auto flex items-center gap-1">
+                                <TableSelect
+                                  size="lg"
                                   title="Cambiar la mesa que pidió esta canción"
+                                  placeholder="Cambiar mesa"
+                                  prefix=""
                                   value=""
-                                  onChange={(e) => e.target.value && act('PATCH', `/dj/requests/${r.id}/table`, { tableId: e.target.value })}
-                                  className="h-8 max-w-[7.5rem] rounded-lg border-0 bg-white/10 px-2 text-xs font-semibold text-slate-200 hover:bg-white/15"
-                                >
-                                  <option value="" className="bg-[#1a1424]">Cambiar mesa</option>
-                                  {s.tables.filter((t: any) => t.id !== r.tableId).map((t: any) => (
-                                    <option key={t.id} value={t.id} className="bg-[#1a1424]">{t.name}</option>
-                                  ))}
-                                </select>
+                                  tables={s.tables.filter((t: any) => t.id !== r.tableId)}
+                                  onChange={(id) => act('PATCH', `/dj/requests/${r.id}/table`, { tableId: id })}
+                                />
                                 <button title="Quitar de la cola" onClick={() => act('PATCH', `/dj/requests/${r.id}/reject`, {})} className="grid h-8 w-8 place-items-center rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25"><Icon name="x" className="h-4 w-4" /></button>
                               </div>
                             </div>
@@ -675,7 +672,7 @@ export default function Dj() {
                             <Thumb src={r.thumbnail} className="h-11 w-[4.5rem] !rounded-lg" />
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-sm font-medium">{r.title}</div>
-                              <div className="text-xs text-slate-500">Auto-DJ{r.channel ? ` · ${r.channel}` : ''}{r.needsProbe && <> · <span className="text-amber-300">Comprobando…</span></>}{r.willFail && <> · <span className="font-semibold text-red-300">Va a fallar</span></>}{altBtn(r)}</div>
+                              <div className="text-xs text-slate-500">Auto-DJ{r.channel ? ` · ${r.channel}` : ''}{r.needsProbe && <> · <span className="text-amber-300">Comprobando…</span></>}{r.willFail && <> · <span className="font-semibold text-red-300">Falla</span></>}</div>
                               {altBlock(r)}
                             </div>
                             <button title="Quitar" onClick={() => act('PATCH', `/dj/requests/${r.id}/reject`, {})} className="grid h-8 w-8 place-items-center rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25"><Icon name="x" className="h-4 w-4" /></button>

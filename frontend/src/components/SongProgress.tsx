@@ -6,7 +6,7 @@ import { ACCENT } from './kit';
     La TV reporta la posición al servidor cada 5 s (session.positionSec); entre recargas
     del panel se interpola con el reloj local para que la barra avance pareja (y se
     resincroniza sola en cada recarga). Con la sesión en pausa la barra se congela. */
-export default function SongProgress({ positionSec, durationSec, paused, fetchedAt }: { positionSec: number; durationSec?: number | null; paused: boolean; fetchedAt: number }) {
+export default function SongProgress({ positionSec, durationSec, paused, fetchedAt, compact }: { compact?: boolean; positionSec: number; durationSec?: number | null; paused: boolean; fetchedAt: number }) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (paused) return;
@@ -19,7 +19,7 @@ export default function SongProgress({ positionSec, durationSec, paused, fetched
   const pct = dur ? Math.min(100, (pos / dur) * 100) : null;
   const left = dur ? Math.max(0, Math.ceil(dur - pos)) : null;
   return (
-    <div className="px-5 pb-5" role="progressbar" aria-label="Progreso de la canción" aria-valuemin={0} aria-valuemax={dur} aria-valuenow={Math.floor(pos)}>
+    <div className={compact ? '' : 'px-5 pb-5'} role="progressbar" aria-label="Progreso de la canción" aria-valuemin={0} aria-valuemax={dur} aria-valuenow={Math.floor(pos)}>
       <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
         <div data-accent="bar" className="h-full rounded-full transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%`, background: ACCENT }} />
       </div>

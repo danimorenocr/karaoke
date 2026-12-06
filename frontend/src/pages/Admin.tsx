@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import { api } from '../lib/api';
+import { PASSWORD_MAX, PASSWORD_MIN } from '../lib/password';
 import { useAction, useToast } from '../components/ui';
 import StatsPanel from '../components/StatsPanel';
 import { EXPERIENCES } from '../experiences';
 import { tableTheme, Sparkle } from '../components/art';
-import { ACCENT, Badge, Btn, Card, Dialog, Empty, Field, Icon, NavItem, Shell, Toggle } from '../components/kit';
+import PayInfo from '../components/PayInfo';
+import ExpiryNotice from '../components/ExpiryNotice';
+import { Badge, Btn, Card, Dialog, Empty, Field, Icon, NavItem, Shell, Toggle } from '../components/kit';
 
 const tableUrl = (token: string) => `${location.origin}/m/${token}`;
 const expName = (id: string) => EXPERIENCES.find((x) => x.id === id)?.name ?? id;
@@ -22,12 +25,14 @@ const STATUS: Record<string, ['slate' | 'green' | 'red' | 'amber' | 'teal', stri
 
 type Tab = 'stats' | 'tables' | 'settings' | 'library' | 'staff' | 'history' | 'payments';
 
+/** Verde neon de la marca (igual que --neon). */
+const ACCENT = '#c0f447';
+
 const NAV: (NavItem & { feature?: string })[] = [
   { id: 'stats', label: 'Dashboard', icon: 'home', feature: 'stats' },
   { id: 'tables', label: 'Mesas y QR', icon: 'qr' },
   { id: 'settings', label: 'Configuración', icon: 'gear' },
-  { id: 'library', label: 'Biblioteca local', icon: 'music', feature: 'localLibrary' },
-  { id: 'staff', label: 'Equipo', icon: 'users', feature: 'staff' },
+  { id: 'library', label: 'Biblioteca local', icon: 'music' },
   { id: 'history', label: 'Historial', icon: 'history', feature: 'history' },
   { id: 'payments', label: 'Pagos', icon: 'card' },
 ];
@@ -179,9 +184,9 @@ function TableCard({ t, onDetails, selecting = false, selected = false }: { t: a
   const ink = th.dark ? 'text-white' : 'text-[#1d1a14]';
   const sub = th.dark ? 'text-white/70' : 'text-[#1d1a14]/65';
   return (
-    <article onClick={selecting ? onDetails : undefined} className={`relative overflow-hidden rounded-3xl p-5 shadow-xl transition ${selecting ? 'cursor-pointer' : ''} ${t.active ? '' : 'opacity-60 grayscale'} ${ink}`} style={{ background: th.bg, minHeight: 300, outline: selected ? `3px solid ${ACCENT}` : undefined, outlineOffset: -3 }}>
+    <article onClick={selecting ? onDetails : undefined} className={`relative overflow-hidden rounded-2xl p-5 shadow-xl transition ${selecting ? 'cursor-pointer' : ''} ${t.active ? '' : 'opacity-60 grayscale'} ${ink}`} style={{ background: th.bg, minHeight: 300, outline: selected ? `3px solid ${ACCENT}` : undefined, outlineOffset: -3 }}>
       {selecting && (
-        <span className="absolute right-4 top-4 z-20 grid h-8 w-8 place-items-center rounded-full border-2 shadow-lg" style={selected ? { background: ACCENT, borderColor: ACCENT, color: '#0b1030' } : { background: 'rgba(0,0,0,.45)', borderColor: 'rgba(255,255,255,.7)' }} aria-hidden>
+        <span className="absolute right-4 top-4 z-20 grid h-8 w-8 place-items-center rounded-full border-2 shadow-lg" style={selected ? { background: ACCENT, borderColor: ACCENT, color: '#0a0710' } : { background: 'rgba(0,0,0,.45)', borderColor: 'rgba(255,255,255,.7)' }} aria-hidden>
           {selected && <Icon name="check" className="h-5 w-5" />}
         </span>
       )}
@@ -214,7 +219,7 @@ function ExperiencePicker({ value, allowed, onPick }: { value: string; allowed: 
             key={x.id}
             type="button"
             onClick={() => !on && onPick(x.id)}
-            className="flex items-center gap-3 rounded-xl border p-3 text-left transition hover:bg-white/5"
+            className="flex items-center gap-3 rounded-xl border p-3 text-left transition hover:border-white/25"
             style={on ? { borderColor: ACCENT, background: ACCENT + '14' } : { borderColor: 'rgba(255,255,255,.1)' }}
             aria-pressed={on}
           >
@@ -233,32 +238,33 @@ function ExperiencePicker({ value, allowed, onPick }: { value: string; allowed: 
 function TableDetails({ t, allowed, onClose, onPatch, onRotate, onDelete }: { t: any; allowed: string[]; onClose: () => void; onPatch: (d: any, ok?: string) => Promise<void>; onRotate: () => void; onDelete: () => void }) {
   return (
     <Dialog title="Detalles de la mesa" onClose={onClose} wide>
-      <div className="grid gap-6 md:grid-cols-[auto_1fr]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="rounded-2xl bg-white p-3"><Qr token={t.qrToken} size={188} /></div>
-          <div className="flex gap-2">
-            <Btn className="!px-3 !py-1.5 text-xs" onClick={() => downloadQr(t.name, t.qrToken, 'png')}><Icon name="download" className="mr-1 inline h-3.5 w-3.5" />PNG</Btn>
-            <Btn className="!px-3 !py-1.5 text-xs" onClick={() => downloadQr(t.name, t.qrToken, 'svg')}><Icon name="download" className="mr-1 inline h-3.5 w-3.5" />SVG</Btn>
+      <div className="grid gap-8 md:grid-cols-[15rem_minmax(0,1fr)]">
+        {/* Codigo QR */}
+        <div className="flex flex-col items-center gap-4 self-start rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <div className="rounded-xl bg-white p-3"><Qr token={t.qrToken} size={176} /></div>
+          <div className="grid w-full grid-cols-2 gap-2">
+            <button type="button" onClick={() => downloadQr(t.name, t.qrToken, 'png')} className="flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] py-2 text-xs font-bold text-slate-100 transition hover:border-[color:var(--neon)]/50"><Icon name="download" className="h-3.5 w-3.5" />PNG</button>
+            <button type="button" onClick={() => downloadQr(t.name, t.qrToken, 'svg')} className="flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] py-2 text-xs font-bold text-slate-100 transition hover:border-[color:var(--neon)]/50"><Icon name="download" className="h-3.5 w-3.5" />SVG</button>
           </div>
-          <a className="max-w-[12rem] truncate text-xs hover:underline" style={{ color: ACCENT }} href={tableUrl(t.qrToken)} target="_blank" rel="noreferrer"><span className="inline-flex items-center gap-1">Abrir página de la mesa <Icon name="external" className="h-3 w-3" /></span></a>
+          <a className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline" style={{ color: ACCENT }} href={tableUrl(t.qrToken)} target="_blank" rel="noreferrer">Abrir página de la mesa <Icon name="external" className="h-3.5 w-3.5" /></a>
         </div>
 
-        <div className="min-w-0 space-y-5">
-          <div>
-            <div className="mb-1 text-xs uppercase tracking-wider text-slate-400">Nombre</div>
+        <div className="min-w-0">
+          <Row stack label="Nombre" desc="Así aparece la mesa en el panel y en la TV.">
             <TableName name={t.name} onSave={(name) => onPatch({ name }, 'Nombre actualizado')} />
-          </div>
-
-          <div>
-            <div className="mb-2 text-xs uppercase tracking-wider text-slate-400">Experiencia (diseño que ven los clientes)</div>
+          </Row>
+          <Row stack label="Diseño" desc="Lo que ven los clientes al escanear el QR.">
             <ExperiencePicker value={t.experienceId} allowed={allowed} onPick={(id) => onPatch({ experienceId: id }, 'Diseño actualizado')} />
-          </div>
-
-          <div className="flex flex-wrap gap-2 border-t border-white/10 pt-4">
-            <Btn onClick={() => onPatch({ active: !t.active })}>{t.active ? 'Desactivar mesa' : 'Activar mesa'}</Btn>
-            <Btn kind="danger" onClick={onRotate}>Revocar y regenerar QR</Btn>
-            <Btn kind="danger" onClick={onDelete}><span className="inline-flex items-center gap-2"><Icon name="trash" className="h-4 w-4" />Eliminar mesa</span></Btn>
-          </div>
+          </Row>
+          <Row stack label="Mesa activa" desc="Si la desactivas, el QR deja de aceptar solicitudes.">
+            <Switch checked={!!t.active} onChange={(v) => onPatch({ active: v })} />
+          </Row>
+          <Row stack label="Zona de riesgo" desc="Revocar deja inservible el QR impreso; eliminar borra la mesa.">
+            <div className="flex flex-wrap gap-2">
+              <Btn kind="danger" onClick={onRotate}>Revocar y regenerar QR</Btn>
+              <Btn kind="danger" onClick={onDelete}><span className="inline-flex items-center gap-2"><Icon name="trash" className="h-4 w-4" />Eliminar mesa</span></Btn>
+            </div>
+          </Row>
         </div>
       </div>
     </Dialog>
@@ -303,14 +309,14 @@ function TablesView({ tables, allowed, bizName, onCreate, onCreateBulk, onDelete
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex min-w-60 flex-1 items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-3.5 text-slate-400 focus-within:border-white/30">
+        <label className="flex min-w-60 flex-1 items-center gap-3 rounded-full border border-white/10 bg-white/[0.04] px-5 py-3 text-slate-400 transition focus-within:border-[color:var(--neon)]">
           <Icon name="search" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar mesa..." className="w-full bg-transparent text-slate-100 outline-none placeholder:text-slate-500" />
         </label>
         <button
           onClick={async () => { setPdfBusy(true); try { await downloadAllQrPdf(tables, bizName); } finally { setPdfBusy(false); } }}
           disabled={tables.length === 0 || pdfBusy}
-          className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-3.5 font-semibold text-slate-100 transition hover:bg-white/10 disabled:opacity-40"
+          className="flex items-center gap-2 rounded-full border border-white/10 bg-[color:var(--secondary)] px-5 py-3 text-sm font-bold text-slate-100 transition hover:border-[color:var(--neon)]/50 disabled:opacity-40"
         >
           <Icon name="download" />{pdfBusy ? 'Generando…' : 'Descargar QR en PDF'}
         </button>
@@ -318,7 +324,7 @@ function TablesView({ tables, allowed, bizName, onCreate, onCreateBulk, onDelete
           onClick={() => setSel(sel ? null : new Set())}
           disabled={tables.length === 0}
           aria-pressed={!!sel}
-          className="flex items-center gap-2 rounded-2xl border border-white/10 px-5 py-3.5 font-semibold text-slate-100 transition hover:bg-white/10 disabled:opacity-40"
+          className="flex items-center gap-2 rounded-full border border-white/10 px-5 py-3 text-sm font-bold text-slate-100 transition hover:border-[color:var(--neon)]/50 disabled:opacity-40"
           style={sel ? { background: ACCENT + '22', borderColor: ACCENT + '88' } : { background: 'rgba(255,255,255,.04)' }}
         >
           <Icon name={sel ? 'x' : 'check'} />{sel ? 'Cancelar selección' : 'Seleccionar'}
@@ -368,7 +374,7 @@ function TablesView({ tables, allowed, bizName, onCreate, onCreateBulk, onDelete
         <Dialog title={bulk ? 'Crear varias mesas' : 'Nueva mesa'} onClose={() => setCreating(false)}>
           <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-white/[0.05] p-1">
             {([[false, 'Una mesa'], [true, 'Varias a la vez']] as const).map(([v, label]) => (
-              <button key={label} type="button" onClick={() => setBulk(v)} aria-pressed={bulk === v} className="rounded-lg py-2 text-sm font-semibold transition" style={bulk === v ? { background: ACCENT, color: '#0b1030' } : { color: '#cbd5e1' }}>{label}</button>
+              <button key={label} type="button" onClick={() => setBulk(v)} aria-pressed={bulk === v} className="rounded-lg py-2 text-sm font-semibold transition" style={bulk === v ? { background: ACCENT, color: '#0a0710' } : { color: '#cbd5e1' }}>{label}</button>
             ))}
           </div>
           {!bulk ? (
@@ -443,7 +449,7 @@ export default function Admin() {
   const [title, subtitle] = HERO[curTab];
 
   return (
-    <Shell
+    <Shell skin="tono"
       nav={nav}
       active={curTab}
       onNav={(id) => setTab(id as Tab)}
@@ -453,6 +459,7 @@ export default function Admin() {
       org={biz.name}
       links={[['/dj', 'Panel DJ', 'dj'], ['/tv', 'Pantalla TV', 'tv']]}
     >
+      <ExpiryNotice paidUntil={biz.paidUntil} />
       {curTab === 'stats' && <StatsPanel />}
 
       {curTab === 'tables' && (
@@ -470,7 +477,7 @@ export default function Admin() {
 
       {curTab === 'settings' && <Settings biz={biz} onSave={(d) => reload(() => api('PATCH', '/admin/business', d), 'Configuración guardada')} />}
 
-      {curTab === 'library' && <LibraryView toast={toast} />}
+      {curTab === 'library' && <LibraryView toast={toast} enabled={feats.includes('localLibrary')} />}
 
       {curTab === 'staff' && (
         <div className="grid gap-6 lg:grid-cols-[2fr_3fr]">
@@ -478,7 +485,7 @@ export default function Admin() {
             <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); reload(async () => { await api('POST', '/admin/staff', dj); setDj({ name: '', email: '', password: '' }); }, 'DJ creado'); }}>
               <Field label="Nombre" value={dj.name} onChange={(e) => setDj({ ...dj, name: e.target.value })} required />
               <Field label="Correo" type="email" value={dj.email} onChange={(e) => setDj({ ...dj, email: e.target.value })} required />
-              <Field label="Contraseña" type="password" minLength={8} hint="Mínimo 8 caracteres" value={dj.password} onChange={(e) => setDj({ ...dj, password: e.target.value })} required />
+              <Field label="Contraseña" type="password" minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} hint="Mínimo 8: mayúscula, minúscula, número y símbolo" value={dj.password} onChange={(e) => setDj({ ...dj, password: e.target.value })} required />
               <Btn kind="accent">Crear DJ</Btn>
             </form>
           </Card>
@@ -503,7 +510,7 @@ export default function Admin() {
       )}
 
       {curTab === 'history' && <HistoryView toast={toast} />}
-      {curTab === 'payments' && <PaymentsView />}
+      {curTab === 'payments' && <PaymentsView bizName={biz.name} />}
       {node}
     </Shell>
   );
@@ -514,15 +521,22 @@ const HISTORY_FILTERS: [string, string][] = [['played', 'Reproducidas'], ['faile
 /** Historial paginado (10 por pagina) con filtro: reproducidas, con fallo o todas. */
 const cop = (n: number) => '$' + n.toLocaleString('es-CO');
 
-function PaymentsView() {
+function PaymentsView({ bizName }: { bizName: string }) {
   const [data, setData] = useState<{ items: any[]; count: number; total: number; limit: number } | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { api('GET', '/admin/payments').then(setData).catch((e) => setErr(e.message)); }, []);
-  if (err) return <Card title="Pagos"><Empty>{err}</Empty></Card>;
-  if (!data) return <Card title="Pagos"><Empty>Cargando...</Empty></Card>;
+  const payCard = (
+    <Card title="Cómo pagar">
+      <PayInfo message={`Hola, ya hice el pago de Tono karaoke. Establecimiento: ${bizName}.`} />
+    </Card>
+  );
+  if (err) return <div className="space-y-6">{payCard}<Card title="Historial de pagos"><Empty>{err}</Empty></Card></div>;
+  if (!data) return <div className="space-y-6">{payCard}<Card title="Historial de pagos"><Empty>Cargando...</Empty></Card></div>;
   const rows = data.items;
   return (
-    <Card title="Pagos">
+    <div className="space-y-6">
+    {payCard}
+    <Card title="Historial de pagos">
       {rows.length === 0 ? <Empty>Aún no hay pagos registrados.</Empty> : (
         <>
           <p className="mb-3 text-sm text-slate-400">{data.count} pago{data.count === 1 ? '' : 's'} · Total {cop(data.total)}{data.count > rows.length ? ` · Mostrando los últimos ${rows.length}` : ''}</p>
@@ -541,6 +555,7 @@ function PaymentsView() {
         </>
       )}
     </Card>
+    </div>
   );
 }
 
@@ -564,8 +579,8 @@ function HistoryView({ toast }: { toast: (m: string, err?: boolean) => void }) {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {HISTORY_FILTERS.map(([id, label]) => (
           <button key={id} type="button" onClick={() => { setFilter(id); setPage(1); }}
-            className="rounded-full border px-3 py-1.5 text-sm font-medium"
-            style={filter === id ? { background: ACCENT, borderColor: ACCENT, color: '#04202a' } : { borderColor: 'rgba(255,255,255,.15)', color: '#cbd5e1' }}>
+            className="rounded-full border px-4 py-2 text-sm font-bold transition hover:border-[color:var(--neon)]/50"
+            style={filter === id ? { background: ACCENT, borderColor: ACCENT, color: '#0a0710' } : { borderColor: 'rgba(255,255,255,.15)', color: '#cbd5e1' }}>
             {label}
           </button>
         ))}
@@ -608,8 +623,11 @@ function HistoryView({ toast }: { toast: (m: string, err?: boolean) => void }) {
   );
 }
 
+/** Direccion del instalador (.exe) del agente; se define con VITE_AGENT_DOWNLOAD_URL. */
+const AGENT_DOWNLOAD_URL: string | undefined = import.meta.env.VITE_AGENT_DOWNLOAD_URL || undefined;
+
 /** Emparejar el agente local (programa que corre en el PC del bar y sirve los videos de una carpeta). */
-function LibraryView({ toast }: { toast: (m: string, err?: boolean) => void }) {
+function LibraryView({ toast, enabled }: { toast: (m: string, err?: boolean) => void; enabled: boolean }) {
   const [st, setSt] = useState<{ enabled: boolean; paired: boolean; connected: boolean; count: number } | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [show, setShow] = useState(false);
@@ -617,24 +635,24 @@ function LibraryView({ toast }: { toast: (m: string, err?: boolean) => void }) {
 
   useEffect(() => {
     let dead = false;
-    const tick = () => api('GET', '/agent/status').then((s) => { if (!dead) setSt(s); }).catch(() => {});
+    const tick = () => api('GET', '/agent/status').then((s) => { if (!dead) setSt(s); }).catch(() => { });
     tick();
     const t = setInterval(tick, 3000);
-    api('GET', '/agent/token').then((r) => { if (!dead) setToken(r.token); }).catch(() => {});
+    api('GET', '/agent/token').then((r) => { if (!dead) setToken(r.token); }).catch(() => { });
     return () => { dead = true; clearInterval(t); };
   }, []);
 
   async function generate() {
-    if (token && !confirm('El agente que está conectado ahora dejará de funcionar hasta que le pegues el token nuevo. ¿Generar uno nuevo?')) return;
+    if (token && !confirm('El programa conectado ahora dejará de funcionar hasta que le pegues el código nuevo. ¿Generar uno nuevo?')) return;
     setBusy(true);
-    try { const r = await api('POST', '/agent/token'); setToken(r.token); setShow(true); toast('Token generado'); }
+    try { const r = await api('POST', '/agent/token'); setToken(r.token); setShow(true); toast('Código generado'); }
     catch (e: any) { toast(e.message, true); }
     finally { setBusy(false); }
   }
 
   return (
     <div className="grid gap-6 lg:grid-cols-[2fr_3fr]">
-      <Card title="Estado del agente">
+      <Card title="Estado de la conexión">
         <div className="grid gap-3">
           <div className="flex items-center gap-2">
             {st?.connected ? <Badge tone="green">Conectado</Badge> : <Badge tone="red">{st?.paired || token ? 'Desconectado' : 'Sin emparejar'}</Badge>}
@@ -642,29 +660,49 @@ function LibraryView({ toast }: { toast: (m: string, err?: boolean) => void }) {
           </div>
           <p className="text-sm text-slate-400">
             {st?.connected
-              ? 'Cuando alguien busque una canción, se mira primero en la carpeta del bar. Si no hay coincidencias, se busca en YouTube.'
-              : 'Mientras el agente no esté conectado, las búsquedas van directo a YouTube.'}
+              ? 'Cuando alguien busque una canción, se mira primero en la carpeta del bar. '
+              : 'Mientras el programa no esté conectado, las búsquedas van directo a YouTube.'}
           </p>
         </div>
       </Card>
-      <Card title="Emparejar el agente">
-        <ol className="grid list-decimal gap-3 pl-5 text-sm text-slate-300">
-          <li>En el PC del bar, abre el agente (<code className="rounded bg-white/10 px-1">npm start</code> en la carpeta <code className="rounded bg-white/10 px-1">agent</code>) y entra a <code className="rounded bg-white/10 px-1">http://localhost:4545</code>.</li>
-          <li>Elige la carpeta con los videos. El nombre de cada archivo es lo que se busca (por ejemplo <i>Artista - Canción.mp4</i>).</li>
-          <li>Pega este token y pulsa «Guardar y conectar».</li>
+      <Card title="Instalar en el PC del bar">
+        <ol className="grid gap-5 text-sm text-slate-300">
+          {([
+            ['Descarga e instala el programa', <>
+              <p>Hazlo en el computador (Windows) donde guardas los videos del karaoke. </p>
+              {!enabled
+                ? <span className="mt-3 inline-flex cursor-not-allowed items-center gap-2 rounded-full border border-white/15 px-5 py-2.5 text-sm font-bold text-slate-500" aria-disabled="true"><Icon name="download" className="h-4 w-4" />Descargar para Windows (.exe)</span>
+                : AGENT_DOWNLOAD_URL
+                ? <a href={AGENT_DOWNLOAD_URL} download className="mt-3 inline-flex items-center gap-2 rounded-full bg-[color:var(--neon)] px-5 py-2.5 text-sm font-bold text-[color:var(--neon-foreground)] shadow-[0_0_28px_-10px_var(--neon)] transition hover:brightness-110"><Icon name="download" className="h-4 w-4" />Descargar para Windows (.exe)</a>
+                : <p className="mt-3 rounded-xl border border-dashed border-white/15 p-3 text-xs text-slate-400">La descarga aún no está disponible. Escríbenos y te enviamos el instalador.</p>}
+              {!enabled && <p className="mt-2 text-xs text-amber-300">La biblioteca local no está incluida en tu plan. Escríbenos para activarla y poder descargar el programa.</p>}
+              <p className="mt-2 text-xs text-slate-500">Si Windows muestra «Windows protegió su PC», pulsa <b className="text-slate-300">Más información</b> y luego <b className="text-slate-300">Ejecutar de todas formas</b>.</p>
+            </>],
+            ['Elige la carpeta de tus videos', <p>Al terminar la instalación se abre solo una ventana en tu navegador para configurar el programa. Elige la carpeta con los videos. El nombre de cada archivo es lo que buscan los clientes, por ejemplo <i>Artista - Canción.mp4</i>.</p>],
+            ['Pega tu código de conexión', <>
+              <p>Copia el código de abajo, pégalo en esa ventana y pulsa «Guardar y conectar».</p>
+              <div className="mt-3 grid gap-2">
+                {token ? (
+                  <div className="flex items-center gap-2">
+                    <input readOnly value={show ? token : '•'.repeat(24)} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 font-mono text-xs" />
+                    <Btn type="button" onClick={() => setShow((v) => !v)}>{show ? 'Ocultar' : 'Ver'}</Btn>
+                    <Btn type="button" onClick={() => { navigator.clipboard?.writeText(token).then(() => toast('Código copiado'), () => toast('No se pudo copiar', true)); }}>Copiar</Btn>
+                  </div>
+                ) : <p className="text-xs text-slate-500">Aún no tienes un código.</p>}
+                <div><Btn type="button" kind={token ? 'ghost' : 'accent'} disabled={busy || !enabled} onClick={generate}>{token ? 'Generar código nuevo' : 'Generar código'}</Btn></div>
+              </div>
+            </>],
+            ['Listo', <p>Cuando el programa se conecte, el estado de arriba cambia a «Conectado»El programa se inicia solo cada vez que prendes el computador.</p>],
+          ] as [string, ReactNode][]).map(([title, body], n) => (
+            <li key={title} className="flex gap-4">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 text-sm font-bold" style={{ borderColor: 'var(--neon)', color: 'var(--neon)' }}>{n + 1}</span>
+              <div className="min-w-0 flex-1 pt-1">
+                <div className="mb-1 font-semibold text-slate-100">{title}</div>
+                {body}
+              </div>
+            </li>
+          ))}
         </ol>
-        <div className="mt-4 grid gap-2">
-          {token ? (
-            <div className="flex items-center gap-2">
-              <input readOnly value={show ? token : '•'.repeat(24)} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs" />
-              <Btn onClick={() => setShow((s) => !s)}>{show ? 'Ocultar' : 'Ver'}</Btn>
-              <Btn onClick={() => { navigator.clipboard?.writeText(token).then(() => toast('Token copiado'), () => toast('No se pudo copiar', true)); }}>Copiar</Btn>
-            </div>
-          ) : (
-            <p className="text-sm text-slate-500">Aún no hay token.</p>
-          )}
-          <div><Btn kind="accent" disabled={busy} onClick={generate}>{token ? 'Generar token nuevo' : 'Generar token'}</Btn></div>
-        </div>
       </Card>
     </div>
   );
@@ -711,6 +749,49 @@ function resizeLogo(file: File): Promise<string> {
   });
 }
 
+/** Fila de configuracion: texto a la izquierda, control a la derecha. */
+function Row({ label, desc, children, stack = false }: { label: string; desc?: string; children: ReactNode; stack?: boolean }) {
+  return (
+    <div className={`grid gap-3 border-b border-white/[0.07] py-5 last:border-b-0 ${stack ? '' : 'md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] md:gap-8'}`}>
+      <div>
+        <div className="text-sm font-semibold text-slate-100">{label}</div>
+        {desc && <div className="mt-0.5 text-xs leading-relaxed text-slate-400">{desc}</div>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+function Switch({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+      className="flex h-6 w-11 items-center rounded-full p-0.5 transition disabled:cursor-not-allowed disabled:opacity-40"
+      style={{ background: checked ? 'var(--neon)' : 'oklch(0.3 0.02 300)' }}>
+      <span className={`h-5 w-5 rounded-full bg-white shadow transition ${checked ? 'translate-x-5' : ''}`} />
+    </button>
+  );
+}
+
+/** Opciones tipo tarjeta (una sola elegida). */
+function Choice<T extends string>({ value, onChange, options, disabled }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string, string, boolean?])[]; disabled?: boolean }) {
+  return (
+    <div className={`grid gap-2 ${options.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+      {options.map(([id, name, desc, off]) => (
+        <button key={id} type="button" disabled={disabled || off} onClick={() => onChange(id)}
+          className={`rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${value === id ? 'border-[color:var(--neon)] bg-[color:var(--neon)]/10' : 'border-white/10 bg-white/[0.03] hover:border-white/25'}`}>
+          <div className="text-sm font-semibold">{name}</div>
+          <div className="mt-0.5 text-xs text-slate-400">{desc}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const SWATCHES = ['#c0f447', '#ec4899', '#8b5cf6', '#3b82f6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444'];
+const NOT_IN_PLAN = <p className="rounded-xl border border-dashed border-white/15 p-3 text-sm text-slate-400">No incluido en tu plan. Escríbenos para mejorarlo.</p>;
+const numInput = 'h-10 w-28 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm outline-none focus:border-[color:var(--neon)] disabled:opacity-40';
+const fileBtn = 'cursor-pointer rounded-full border border-white/10 bg-[color:var(--secondary)] px-4 py-2 text-sm font-bold text-[color:var(--foreground)] transition hover:border-[color:var(--neon)]/50';
+
 function Settings({ biz, onSave }: { biz: any; onSave: (d: any) => void }) {
   const has = (id: string) => (biz.features ?? []).includes(id);
   const [banner, setBanner] = useState<string | null>(biz.tvBanner ?? null);
@@ -718,159 +799,141 @@ function Settings({ biz, onSave }: { biz: any; onSave: (d: any) => void }) {
   const [logoDirty, setLogoDirty] = useState(false);
   const [bannerDirty, setBannerDirty] = useState(false);
   const [bannerErr, setBannerErr] = useState('');
-  const [f, setF] = useState({ name: biz.name, primaryColor: biz.primaryColor, maxPendingPerTable: biz.maxPendingPerTable, autoApprove: biz.autoApprove, showQueue: biz.showQueue !== false, autoDownload: biz.autoDownload !== false, cloudDownload: biz.cloudDownload !== false, voteMode: !!biz.voteMode, voteSec: biz.voteSec ?? 15, voteScope: (biz.voteScope ?? 'SONG') as 'SONG' | 'TABLE', searchMode: biz.searchMode as 'KARAOKE' | 'ANY', tvInterludeSec: biz.tvInterludeSec ?? 8, queueResumeSec: biz.queueResumeSec ?? 15 });
+  const [ctab, setCtab] = useState<'general' | 'tv' | 'requests' | 'downloads' | 'contest'>('general');
+  const [f, setF] = useState({ name: biz.name, primaryColor: biz.primaryColor, maxPendingPerTable: biz.maxPendingPerTable, autoApprove: biz.autoApprove, showQueue: biz.showQueue !== false, autoDownload: biz.autoDownload !== false, cloudDownload: biz.cloudDownload !== false, voteMode: !!biz.voteMode, voteSec: biz.voteSec ?? 15, voteScope: (biz.voteScope ?? 'SONG') as 'SONG' | 'TABLE', searchMode: biz.searchMode as 'KARAOKE' | 'ANY' | 'MUSIC', tvInterludeSec: biz.tvInterludeSec ?? 8, queueResumeSec: biz.queueResumeSec ?? 15 });
+  const [snap, setSnap] = useState(() => JSON.stringify(f));
+  const dirty = JSON.stringify(f) !== snap || logoDirty || bannerDirty;
+  const TABS = [['general', 'General'], ['tv', 'Pantalla TV'], ['requests', 'Solicitudes'], ['downloads', 'Descargas'], ['contest', 'Competencia']] as const;
   return (
-    <form
-      className="grid gap-6 lg:grid-cols-2"
-      onSubmit={(e) => { e.preventDefault(); onSave({ name: f.name, showQueue: f.showQueue, cloudDownload: f.cloudDownload, queueResumeSec: Math.max(0, Math.min(600, Math.round(Number(f.queueResumeSec) || 0))), ...(has('localLibrary') ? { autoDownload: f.autoDownload } : {}), maxPendingPerTable: Number(f.maxPendingPerTable), ...(has('autoApprove') ? { autoApprove: f.autoApprove } : {}), ...(has('voting') ? { voteMode: f.voteMode, voteScope: f.voteScope, voteSec: Math.max(5, Math.min(60, Math.round(Number(f.voteSec) || 15))) } : {}), ...(has('searchAny') ? { searchMode: f.searchMode } : {}), ...(has('branding') ? { primaryColor: f.primaryColor, ...(logoDirty ? { logoUrl: logo } : {}) } : {}), ...(has('tvBanner') ? { tvInterludeSec: Math.max(0, Math.min(60, Math.round(Number(f.tvInterludeSec) || 0))), ...(bannerDirty ? { tvBanner: banner } : {}) } : {}) }); }}
+    <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); onSave({ name: f.name, showQueue: f.showQueue, cloudDownload: f.cloudDownload, queueResumeSec: Math.max(0, Math.min(600, Math.round(Number(f.queueResumeSec) || 0))), ...(has('localLibrary') ? { autoDownload: f.autoDownload } : {}), maxPendingPerTable: Number(f.maxPendingPerTable), ...(has('autoApprove') ? { autoApprove: f.autoApprove } : {}), ...(has('voting') ? { voteMode: f.voteMode, voteScope: f.voteScope, voteSec: Math.max(5, Math.min(60, Math.round(Number(f.voteSec) || 15))) } : {}), ...(has('searchAny') ? { searchMode: f.searchMode } : {}), ...(has('branding') ? { primaryColor: f.primaryColor, ...(logoDirty ? { logoUrl: logo } : {}) } : {}), ...(has('tvBanner') ? { tvInterludeSec: Math.max(0, Math.min(60, Math.round(Number(f.tvInterludeSec) || 0))), ...(bannerDirty ? { tvBanner: banner } : {}) } : {}) }); setSnap(JSON.stringify(f)); setLogoDirty(false); setBannerDirty(false); }}
     >
-      <Card title="Identidad del bar">
-        <div className="grid gap-4">
-          <Field label="Nombre" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
-          {!has('branding') ? <p className="rounded-xl border border-dashed border-white/15 p-3 text-sm text-slate-400">No incluido en tu plan. Escríbenos para mejorarlo.</p> : (<>
-          <div className="grid gap-1.5 text-sm">
-            <span className="font-medium text-slate-300">Logo del local (opcional)</span>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="grid h-20 w-20 place-items-center overflow-hidden rounded-xl border border-white/10 bg-black">
-                {logo ? <img src={logo} alt="Logo" className="h-full w-full object-contain" /> : <span className="px-1 text-center text-[10px] text-slate-500">Sin logo</span>}
-              </div>
-              <label className="cursor-pointer rounded-xl bg-white/10 px-4 py-2 font-semibold hover:bg-white/15">
-                {logo ? 'Cambiar logo' : 'Subir logo'}
-                <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  try { setLogo(await resizeLogo(file)); setLogoDirty(true); setBannerErr(''); } catch (err: any) { setBannerErr(err.message); }
-                }} />
-              </label>
-              {logo && <Btn type="button" kind="danger" onClick={() => { setLogo(null); setLogoDirty(true); }}>Quitar</Btn>}
-            </div>
-            <span className="text-xs text-slate-500">Se muestra en las esquinas de la TV, en el aviso entre canciones y en el centro del vinilo de los clientes.{logoDirty ? ' Pulsa «Guardar cambios» para aplicarlo.' : ''}</span>
-          </div>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium text-slate-300">Color principal</span>
-            <div className="flex items-center gap-3">
-              <input type="color" className="h-11 w-16 cursor-pointer rounded-lg border border-white/10 bg-transparent" value={f.primaryColor} onChange={(e) => setF({ ...f, primaryColor: e.target.value })} />
-              <span className="text-xs text-slate-500">{f.primaryColor} · se usa en la pantalla de los clientes</span>
-            </div>
-          </label>
-          </>)}
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.07]">
+        <div className="-mb-px flex flex-wrap gap-1" role="tablist">
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={ctab === id} onClick={() => setCtab(id)}
+              className={`border-b-2 px-4 py-3 text-sm font-semibold transition ${ctab === id ? 'border-[color:var(--neon)] text-white' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>{label}</button>
+          ))}
         </div>
-      </Card>
-      <Card title="Reglas de solicitudes">
-        <div className="grid gap-4">
-          <Field label="Canciones en espera por mesa" type="number" min={1} max={20} hint="Cuántas puede tener una mesa a la vez" value={f.maxPendingPerTable} onChange={(e) => setF({ ...f, maxPendingPerTable: Number(e.target.value) })} />
-          <Field label="Cuenta regresiva al vaciarse la cola (segundos)" type="number" min={0} max={600} hint="Por defecto 15. Si la cola se vacía y pasa este tiempo sin canciones, las nuevas ya no suenan solas: esperan a que el DJ pulse «Reanudar cola» en su panel. Pon 0 para que esperen de inmediato." value={f.queueResumeSec} onChange={(e) => setF({ ...f, queueResumeSec: Number(e.target.value) })} />
-          <div className="grid gap-1.5 text-sm">
-            <span className="font-medium text-slate-300">¿Qué pueden buscar los clientes?</span>
-            <div className="grid grid-cols-2 gap-2">
-              {([['KARAOKE', 'Solo karaoke', 'Busca versiones karaoke'], ['ANY', 'Cualquier música', 'Cualquier video de música']] as const).map(([k, title, hint]) => (
-                <button
-                  key={k}
-                  type="button"
-                  disabled={k === 'ANY' && !has('searchAny')}
-                  onClick={() => setF({ ...f, searchMode: k })}
-                  className="rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-40"
-                  style={(has('searchAny') ? f.searchMode : 'KARAOKE') === k ? { borderColor: ACCENT, background: ACCENT + '1a' } : { borderColor: 'rgba(255,255,255,.1)' }}
-                >
-                  <span className="block font-semibold">{title}</span>
-                  <span className="block text-xs text-slate-500">{k === 'ANY' && !has('searchAny') ? 'No incluido en tu plan' : hint}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <Toggle
-            disabled={!has('autoApprove')}
-            checked={!(f.autoApprove && has('autoApprove'))}
-            onChange={(v) => setF({ ...f, autoApprove: !v })}
-            label="El DJ debe aprobar cada solicitud"
-            hint="Si lo desactivas, las canciones pasan directo a la cola y suenan sin revisión."
-          />
-          <Toggle
-            checked={f.showQueue}
-            onChange={(v) => setF({ ...f, showQueue: v })}
-            label="Mostrar la cola en el celular de los clientes"
-            hint="Si lo desactivas, el celular solo muestra la canción que está sonando y la que sigue."
-          />
-          {has('localLibrary') && (
-            <Toggle
-              checked={f.autoDownload}
-              onChange={(v) => setF({ ...f, autoDownload: v })}
-              label="Descargar automáticamente las canciones que YouTube bloquea"
-              hint="Usa el agente del bar (en su PC). Si no está conectado, se usa la descarga en la nube si está activa."
-            />
-          )}
-          <Toggle
-            checked={f.cloudDownload}
-            onChange={(v) => setF({ ...f, cloudDownload: v })}
-            label="Descargar en la nube las canciones que YouTube bloquea"
-            hint="No necesita instalar nada: el video se descarga en la nube y suena desde allí, y se borra a los 7 días. Es el método cuando tu plan no incluye la biblioteca local. Si lo desactivas, esas canciones se saltan como antes."
-          />
-        </div>
-      </Card>
-      <Card title="Modo competencia" className="lg:col-span-2">
-        {has('voting') ? (
-          <div className="grid gap-4 md:grid-cols-2 md:items-start">
-            <Toggle
-              checked={f.voteMode}
-              onChange={(v) => setF({ ...f, voteMode: v })}
-              label="Competencia de karaoke: el público califica cada actuación"
-              hint="Al terminar cada actuación, la TV abre una pantalla de votación y cada persona la califica de 1 a 5 estrellas desde su celular (no puede votar a su propia mesa). El puntaje sube en vivo y la votación se cierra sola cuando pasa a la siguiente mesa."
-            />
-            <div className="grid gap-1.5 text-sm md:col-span-2">
-              <span className="font-medium text-slate-300">¿Cómo se puntúa?</span>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {([['SONG', 'Por canción', 'Cada actuación tiene su propio puntaje; la TV muestra el de la canción que acaba de sonar.'], ['TABLE', 'Acumulado por mesa', 'Los puntos de cada mesa se suman durante la sesión y la TV muestra el ranking de todas las mesas.']] as const).map(([id, name, desc]) => (
-                  <button key={id} type="button" disabled={!f.voteMode} onClick={() => setF({ ...f, voteScope: id })} className={`rounded-xl border p-3 text-left transition disabled:opacity-40 ${f.voteScope === id ? 'border-amber-300/70 bg-amber-300/10' : 'border-white/10 bg-white/5 hover:border-white/25'}`}>
-                    <div className="font-semibold">{name}</div>
-                    <div className="mt-0.5 text-xs text-slate-400">{desc}</div>
-                  </button>
-                ))}
+        <button type="submit" disabled={!dirty}
+          className={`mb-2 rounded-full border px-6 py-2 text-sm font-bold transition ${dirty ? 'border-transparent bg-[color:var(--neon)] text-[color:var(--neon-foreground)] shadow-[0_0_28px_-10px_var(--neon)] hover:brightness-110' : 'cursor-default border-white/15 bg-transparent text-slate-500'}`}>
+          Guardar cambios
+        </button>
+      </div>
+
+      <section data-card className="rounded-2xl border border-white/10 bg-white/[0.04] px-6">
+        {ctab === 'general' && (<>
+          <Row label="Nombre del bar" desc="Se muestra en el panel y en la pantalla de los clientes.">
+            <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required className="h-10 w-full max-w-sm rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm outline-none focus:border-[color:var(--neon)]" />
+          </Row>
+          <Row label="Logo del local" desc="Se muestra en las esquinas de la TV, en el aviso entre canciones y en el centro del vinilo de los clientes.">
+            {!has('branding') ? NOT_IN_PLAN : (
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="grid h-20 w-20 place-items-center overflow-hidden rounded-xl border border-white/10 bg-black">
+                  {logo ? <img src={logo} alt="Logo" className="h-full w-full object-contain" /> : <span className="px-1 text-center text-[10px] text-slate-500">Sin logo</span>}
+                </div>
+                <label className={fileBtn}>
+                  {logo ? 'Cambiar logo' : 'Subir logo'}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try { setLogo(await resizeLogo(file)); setLogoDirty(true); setBannerErr(''); } catch (err: any) { setBannerErr(err.message); }
+                  }} />
+                </label>
+                {logo && <Btn type="button" kind="danger" className="ml-auto" onClick={() => { setLogo(null); setLogoDirty(true); }}>Quitar</Btn>}
+                {bannerErr && <span className="w-full text-sm text-red-300">{bannerErr}</span>}
               </div>
-            </div>
-            <label className="grid gap-1.5 text-sm">
-              <span className="font-medium text-slate-300">Segundos de votación por actuación</span>
-              <input type="number" min={5} max={60} disabled={!f.voteMode} value={f.voteSec} onChange={(e) => setF({ ...f, voteSec: e.target.value as any })} className="h-11 max-w-xs rounded-xl border border-white/10 bg-white/5 px-3 outline-none focus:border-white/30 disabled:opacity-40" />
-              <span className="text-xs text-slate-500">Lo que dura la pantalla de votación en la TV (de 5 a 60). Por defecto 15. Después se anuncia la siguiente mesa unos 5 segundos más.</span>
-            </label>
-          </div>
-        ) : <p className="rounded-xl border border-dashed border-white/15 p-3 text-sm text-slate-400">No incluido en tu plan. Escríbenos para mejorarlo.</p>}
-      </Card>
-      {has('tvBanner') ? <Card title="Banner de la TV" className="lg:col-span-2">
-        <div className="grid gap-5 md:grid-cols-[minmax(0,22rem)_1fr] md:items-center">
-          <div className="grid aspect-video place-items-center overflow-hidden rounded-xl border border-white/10 bg-black">
-            {banner ? <img src={banner} alt="Banner de la TV" className="h-full w-full object-contain" /> : <span className="px-4 text-center text-xs text-slate-500">Sin imagen: la TV muestra el nombre del bar</span>}
-          </div>
-          <div className="grid gap-3 text-sm">
-            <p className="text-slate-300">Esta imagen aparece en la TV entre una canción y otra, para que dé tiempo de pasar los micrófonos de mesa en mesa. Usa una imagen horizontal (16:9, por ejemplo 1920 x 1080); PNG, JPG o WebP. Si no subes ninguna, la TV muestra la pantalla de inicio con el nombre de la siguiente mesa.</p>
-            <label className="grid max-w-xs gap-1.5">
-              <span className="font-medium text-slate-300">Segundos entre canciones</span>
-              <input type="number" min={0} max={60} value={f.tvInterludeSec} onChange={(e) => setF({ ...f, tvInterludeSec: e.target.value as any })} className="h-11 rounded-xl border border-white/10 bg-white/5 px-3 outline-none focus:border-white/30" />
-              <span className="text-xs text-slate-500">Por defecto 8. Pon 0 para pasar directo a la siguiente canción.</span>
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <label className="cursor-pointer rounded-xl bg-white/10 px-4 py-2 font-semibold hover:bg-white/15">
-                {banner ? 'Cambiar imagen' : 'Subir imagen'}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={async (e) => {
+            )}
+          </Row>
+          <Row label="Color principal" desc="Se usa en la pantalla de los clientes. Elige uno o personalízalo.">
+            {!has('branding') ? NOT_IN_PLAN : (
+              <div className="grid gap-3">
+                <div className="flex flex-wrap gap-2.5">
+                  {SWATCHES.map((c) => (
+                    <button key={c} type="button" aria-label={c} onClick={() => setF({ ...f, primaryColor: c })}
+                      className="h-7 w-7 rounded-full transition hover:scale-110"
+                      style={{ background: c, boxShadow: f.primaryColor.toLowerCase() === c ? `0 0 0 2px #0b0910, 0 0 0 4px ${c}` : undefined }} />
+                  ))}
+                </div>
+                <div className="flex items-center gap-3 text-sm text-slate-400">
+                  <span>Personalizado:</span>
+                  <input type="color" className="h-10 w-14 cursor-pointer" value={f.primaryColor} onChange={(e) => setF({ ...f, primaryColor: e.target.value })} />
+                  <span className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 font-mono text-xs text-slate-200">{f.primaryColor.toUpperCase()}</span>
+                </div>
+              </div>
+            )}
+          </Row>
+        </>)}
+
+        {ctab === 'tv' && (!has('tvBanner') ? <div className="py-5">{NOT_IN_PLAN}</div> : (<>
+          <Row label="Imagen entre canciones" desc="Aparece en la TV entre una canción y otra. Usa una imagen horizontal (16:9, por ejemplo 1920 x 1080); PNG, JPG o WebP.">
+            <div className="grid gap-3">
+              <div className="grid aspect-video max-w-md place-items-center overflow-hidden rounded-xl border border-white/10 bg-black">
+                {banner ? <img src={banner} alt="Banner de la TV" className="h-full w-full object-contain" /> : <span className="px-4 text-center text-xs text-slate-500">Sin imagen: la TV muestra el nombre del bar</span>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className={fileBtn}>
+                  {banner ? 'Cambiar imagen' : 'Subir imagen'}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
                     if (!file) return;
                     try { setBanner(await resizeBanner(file)); setBannerDirty(true); setBannerErr(''); } catch (err: any) { setBannerErr(err.message); }
-                  }}
-                />
-              </label>
-              {banner && <Btn type="button" kind="danger" onClick={() => { setBanner(null); setBannerDirty(true); }}>Quitar</Btn>}
+                  }} />
+                </label>
+                {banner && <Btn type="button" kind="danger" onClick={() => { setBanner(null); setBannerDirty(true); }}>Quitar</Btn>}
+                {bannerErr && <span className="text-sm text-red-300">{bannerErr}</span>}
+              </div>
             </div>
-            {bannerErr && <span className="text-red-300">{bannerErr}</span>}
-            {bannerDirty && <span className="text-xs text-amber-300">Pulsa «Guardar cambios» para aplicarla.</span>}
-          </div>
-        </div>
-      </Card> : <Card title="Banner de la TV" className="lg:col-span-2"><p className="rounded-xl border border-dashed border-white/15 p-3 text-sm text-slate-400">No incluido en tu plan. Escríbenos para mejorarlo.</p></Card>}
-      <div className="lg:col-span-2"><Btn kind="accent" className="px-8 py-3">Guardar cambios</Btn></div>
+          </Row>
+          <Row label="Segundos entre canciones" desc="Por defecto 8. Pon 0 para pasar directo a la siguiente canción.">
+            <input type="number" min={0} max={60} value={f.tvInterludeSec} onChange={(e) => setF({ ...f, tvInterludeSec: e.target.value as any })} className={numInput} />
+          </Row>
+        </>))}
+
+        {ctab === 'requests' && (<>
+          <Row label="Canciones en espera por mesa" desc="Cuántas puede tener una mesa a la vez.">
+            <input type="number" min={1} max={20} value={f.maxPendingPerTable} onChange={(e) => setF({ ...f, maxPendingPerTable: Number(e.target.value) })} className={numInput} />
+          </Row>
+          <Row label="¿Qué pueden buscar los clientes?" desc="Limita la búsqueda a karaoke o permite cualquier música.">
+            <Choice value={(has('searchAny') ? f.searchMode : 'KARAOKE') as 'KARAOKE' | 'ANY' | 'MUSIC'} onChange={(v) => setF({ ...f, searchMode: v })}
+              options={[['KARAOKE', 'Solo karaoke', 'Busca versiones karaoke'], ['ANY', 'Cualquier música', has('searchAny') ? 'Karaoke o normal, a elección del cliente' : 'No incluido en tu plan', !has('searchAny')], ['MUSIC', 'Sin karaoke', has('searchAny') ? 'Solo música normal, sin versiones karaoke' : 'No incluido en tu plan', !has('searchAny')]] as const} />
+          </Row>
+          <Row label="El DJ aprueba cada solicitud" desc="Si lo desactivas, las canciones pasan directo a la cola y suenan sin revisión.">
+            <Switch disabled={!has('autoApprove')} checked={!(f.autoApprove && has('autoApprove'))} onChange={(v) => setF({ ...f, autoApprove: !v })} />
+          </Row>
+          <Row label="Mostrar la cola a los clientes" desc="Si lo desactivas, el celular solo muestra la canción que está sonando y la que sigue.">
+            <Switch checked={f.showQueue} onChange={(v) => setF({ ...f, showQueue: v })} />
+          </Row>
+          <Row label="Cuenta regresiva al vaciarse la cola" desc="Segundos (por defecto 15). Pasado ese tiempo sin canciones, las nuevas esperan a que el DJ pulse «Reanudar cola». Pon 0 para que esperen de inmediato.">
+            <input type="number" min={0} max={600} value={f.queueResumeSec} onChange={(e) => setF({ ...f, queueResumeSec: Number(e.target.value) })} className={numInput} />
+          </Row>
+        </>)}
+
+        {ctab === 'downloads' && (<>
+          {has('localLibrary') && (
+            <Row label="Descarga automática local" desc="Si no está conectado, se usa la nube si está activa.">
+              <Switch checked={f.autoDownload} onChange={(v) => setF({ ...f, autoDownload: v })} />
+            </Row>
+          )}
+          <Row label="Descarga en la nube" desc="Si lo desactivas, las canciones bloqueadas se saltan.">
+            <Switch checked={f.cloudDownload} onChange={(v) => setF({ ...f, cloudDownload: v })} />
+          </Row>
+        </>)}
+
+        {ctab === 'contest' && (!has('voting') ? <div className="py-5">{NOT_IN_PLAN}</div> : (<>
+          <Row label="Modo competencia" desc="Al terminar cada actuación, la TV abre una votación y cada persona califica de 1 a 5 estrellas desde su celular (no puede votar a su propia mesa).">
+            <Switch checked={f.voteMode} onChange={(v) => setF({ ...f, voteMode: v })} />
+          </Row>
+          <Row label="¿Cómo se puntúa?" desc="Define qué puntaje muestra la TV.">
+            <Choice value={f.voteScope} onChange={(v) => setF({ ...f, voteScope: v })} disabled={!f.voteMode}
+              options={[['SONG', 'Por canción', 'Cada actuación tiene su propio puntaje.'], ['TABLE', 'Acumulado por mesa', 'Los puntos se suman y la TV muestra el ranking de las mesas.']] as const} />
+          </Row>
+          <Row label="Segundos de votación" desc="Lo que dura la pantalla de votación (de 5 a 60). Por defecto 15.">
+            <input type="number" min={5} max={60} disabled={!f.voteMode} value={f.voteSec} onChange={(e) => setF({ ...f, voteSec: e.target.value as any })} className={numInput} />
+          </Row>
+        </>))}
+      </section>
     </form>
   );
 }

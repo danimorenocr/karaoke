@@ -21,11 +21,11 @@ ok(!!sa, 'login super admin');
 
 async function makeBar(n) {
   const email = `admin-${n}-${suffix}@t.local`;
-  const b = await call('POST', '/super/businesses', { token: sa, body: { name: `Bar ${n} ${suffix}`, adminName: 'Admin', adminEmail: email, adminPassword: 'password123' } });
-  const admin = await login(email, 'password123');
+  const b = await call('POST', '/super/businesses', { token: sa, body: { name: `Bar ${n} ${suffix}`, adminName: 'Admin', adminEmail: email, adminPassword: 'Zk9#vLm2!qXt' } });
+  const admin = await login(email, 'Zk9#vLm2!qXt');
   const djEmail = `dj-${n}-${suffix}@t.local`;
-  await call('POST', '/admin/staff', { token: admin, body: { name: 'DJ', email: djEmail, password: 'password123' } });
-  const dj = await login(djEmail, 'password123');
+  await call('POST', '/admin/staff', { token: admin, body: { name: 'DJ', email: djEmail, password: 'Zk9#vLm2!qXt' } });
+  const dj = await login(djEmail, 'Zk9#vLm2!qXt');
   await call('PATCH', '/admin/business', { token: admin, body: { maxPendingPerTable: 3 } });
   const t1 = (await call('POST', '/admin/tables', { token: admin, body: { name: 'Mesa 1' } })).json;
   const t2 = (await call('POST', '/admin/tables', { token: admin, body: { name: 'Mesa 2' } })).json;

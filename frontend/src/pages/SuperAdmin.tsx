@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
+import { PASSWORD_MAX, PASSWORD_MIN } from '../lib/password';
 import { useAction, useToast } from '../components/ui';
 import { EXPERIENCES } from '../experiences';
+import { useLiveStats } from '../landing/config';
+import PaymentSettingsForm from '../components/PaymentSettingsForm';
 import StatsPanel from '../components/StatsPanel';
 import DownloadStats, { CookieAlert } from '../components/DownloadStats';
 import { ACCENT, Badge, Btn, Card, Dialog, Empty, Field, Icon, NavItem, Shell } from '../components/kit';
@@ -318,21 +321,23 @@ export default function SuperAdmin() {
   const load = useCallback(async () => setList(await api('GET', '/super/businesses')), []);
   useEffect(() => { load().catch((e) => toast(e.message, true)); }, [load]);
 
+  const live = useLiveStats(10000);
   const active = list?.filter((b) => b.status === 'ACTIVE').length ?? 0;
   const sum = (k: 'tables' | 'users' | 'requests') => list?.reduce((n, b) => n + b._count[k], 0) ?? 0;
   const shown = useMemo(() => (list ?? []).filter((b) => b.name.toLowerCase().includes(q.trim().toLowerCase())), [list, q]);
   const [title, subtitle] = HERO[tab];
 
   return (
-    <Shell nav={NAV} active={tab} onNav={(id) => setTab(id as Tab)} eyebrow="Super administración" title={title} subtitle={subtitle} org="Plataforma TONO">
+    <Shell skin="tono" nav={NAV} active={tab} onNav={(id) => setTab(id as Tab)} eyebrow="Super administración" title={title} subtitle={subtitle} org="Plataforma TONO">
       <CookieAlert />
 
       {tab === 'downloads' && <DownloadStats />}
 
       {tab === 'overview' && (
         <>
-          <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Stat label="Bares activos" value={`${active}/${list?.length ?? 0}`} />
+          <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
+            <Stat label="Establecimientos activos" value={active} />
+            <Stat label="Mesas participando ahora" value={live?.liveTables ?? '–'} />
             <Stat label="Mesas" value={sum('tables')} />
             <Stat label="Usuarios" value={sum('users')} />
             <Stat label="Solicitudes" value={sum('requests')} />
@@ -355,7 +360,7 @@ export default function SuperAdmin() {
         </div>
       )}
 
-      {tab === 'payments' && <Payments plans={plans} run={run} toast={toast} />}
+      {tab === 'payments' && <div className="space-y-6"><PaymentSettingsForm toast={toast} /><Payments plans={plans} run={run} toast={toast} /></div>}
       {tab === 'plans' && <Plans plans={plans} reload={loadPlans} run={run} toast={toast} />}
 
       {tab === 'businesses' && (
@@ -501,7 +506,7 @@ export default function SuperAdmin() {
             <div className="border-t border-white/10 pt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">Cuenta del administrador</div>
             <Field label="Nombre" value={f.adminName} onChange={(e) => setF({ ...f, adminName: e.target.value })} required />
             <Field label="Correo" type="email" value={f.adminEmail} onChange={(e) => setF({ ...f, adminEmail: e.target.value })} required />
-            <Field label="Contraseña" type="password" minLength={8} hint="Mínimo 8 caracteres" value={f.adminPassword} onChange={(e) => setF({ ...f, adminPassword: e.target.value })} required />
+            <Field label="Contraseña" type="password" minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} hint="Mínimo 8: mayúscula, minúscula, número y símbolo" value={f.adminPassword} onChange={(e) => setF({ ...f, adminPassword: e.target.value })} required />
             <Btn kind="accent" className="py-3">Crear establecimiento</Btn>
           </form>
         </Dialog>

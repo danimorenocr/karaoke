@@ -34,3 +34,29 @@ export const PAY_METHODS: { name: string; value: string }[] = [
 
 /** Titular de las cuentas de pago (se muestra enmascarado en la pantalla de pago). */
 export const PAY_HOLDER = 'Gis*** Dan*** Mor** Cruz ** - Gis** Mor**';
+
+export interface PaymentInfo { whatsapp: string; holder: string; methods: { name: string; value: string }[]; qrImage: string | null }
+const DEFAULT_PAY: PaymentInfo = { whatsapp: WHATSAPP, holder: PAY_HOLDER, methods: PAY_METHODS, qrImage: null };
+let payCache: PaymentInfo | null = null;
+/** Datos de pago que edita el super admin (medios, titular, QR y WhatsApp del comprobante). */
+export function usePaymentInfo() {
+  const [info, setInfo] = useState<PaymentInfo>(payCache ?? DEFAULT_PAY);
+  useEffect(() => {
+    api<PaymentInfo>('GET', '/auth/payment-info', undefined, false).then((p) => { payCache = p; setInfo(p); }).catch(() => {});
+  }, []);
+  return { ...info, /** Enlace de WhatsApp al numero que recibe los comprobantes. */ link: (text: string) => `https://wa.me/${info.whatsapp || WHATSAPP}?text=${encodeURIComponent(text)}` };
+}
+
+export interface LiveStats { activeBusinesses: number; totalRequests: number; liveTables: number }
+/** Cifras en vivo de la plataforma (se refrescan cada 15 s). null hasta que llegan. */
+export function useLiveStats(everyMs = 15000): LiveStats | null {
+  const [st, setSt] = useState<LiveStats | null>(null);
+  useEffect(() => {
+    let dead = false;
+    const load = () => api<LiveStats>('GET', '/auth/stats', undefined, false).then((d) => { if (!dead) setSt(d); }).catch(() => {});
+    load();
+    const t = setInterval(load, everyMs);
+    return () => { dead = true; clearInterval(t); };
+  }, [everyMs]);
+  return st;
+}

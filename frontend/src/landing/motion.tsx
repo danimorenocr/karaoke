@@ -95,3 +95,45 @@ export function ScrollProgress() {
   }, []);
   return <div ref={barRef} aria-hidden="true" className="fixed inset-x-0 top-0 z-[70] h-0.5 origin-left scale-x-0 bg-neon" />;
 }
+
+/** Numero que sube animado hasta `value` al entrar en pantalla y, si cambia, se desliza al valor nuevo con un destello. */
+export function CountUp({ value, className = '' }: { value: number | null | undefined; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(0);
+  const [visible, setVisible] = useState(false);
+  const [flash, setFlash] = useState(0);
+  const from = useRef(0);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) { setVisible(true); observer.disconnect(); }
+    }, { threshold: 0.3 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!visible || value == null) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(value); from.current = value; return; }
+    const start = from.current;
+    const first = start === 0;
+    const dur = first ? 1800 : 900;
+    const t0 = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const v = Math.round(start + (value - start) * eased);
+      setShown(v);
+      from.current = v;
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    if (!first && value !== start) setFlash((n) => n + 1);
+    return () => cancelAnimationFrame(frame);
+  }, [value, visible]);
+
+  return <span ref={ref} key={flash} className={`${className} ${flash ? 'count-flash' : ''}`}>{value == null ? '–' : shown.toLocaleString('es-CO')}</span>;
+}

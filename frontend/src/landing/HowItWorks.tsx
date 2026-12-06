@@ -1,31 +1,26 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, Music2, Play, QrCode, Search } from "lucide-react";
+import { MousePointerClick, QrCode, Search, Tv } from "lucide-react";
 
 import { WordReveal } from "./motion";
 
 const steps = [
-  { title: "Escanea", text: "El QR de su mesa, sin apps que descargar." },
-  { title: "Busca", text: "Karaoke o la versión original." },
-  { title: "Pide", text: "Un toque y listo." },
-  { title: "Suena solo", text: "La canción entra a la cola y la TV la reproduce. Tú no tocas nada." },
+  { title: "Escanean", text: "El QR de la mesa abre Tono en el celular. Nada que descargar." },
+  { title: "Buscan", text: "Cualquier canción, en versión original o karaoke." },
+  { title: "Piden", text: "Un toque y la canción entra a la cola con el número de su mesa." },
+  { title: "Suena", text: "Tu TV la pone sola. Tu equipo no tiene que hacer nada." },
 ];
-const songs = ["La bicicleta", "Vivir mi vida", "La camisa negra"];
+const icons = [QrCode, Search, MousePointerClick, Tv];
 
-function Equalizer() {
-  return <span className="how-equalizer">{Array.from({ length: 7 }, (_, i) => <i key={i} />)}</span>;
-}
-
-function Song({ title = "La bicicleta", className = "" }: { title?: string; className?: string }) {
-  return <div className={`how-song ${className}`}><span className="how-song-art"><Music2 /></span><span><strong>{title}</strong><small>Versión original</small></span><ArrowRight className="how-song-arrow" /></div>;
-}
-
+/** Visual simple de cada paso: un icono grande dentro de anillos. */
 function Scene({ step }: { step: number }) {
+  const Icon = icons[step];
   return (
-    <div className={`how-scene how-scene-${step}`} aria-hidden="true">
-      {step === 0 && <div className="how-qr-stage"><span className="how-ripple" /><span className="how-ripple how-ripple-second" /><div className="how-qr"><span className="how-scene-brand">TONO.</span><QrCode size={176} strokeWidth={1.4} /><span className="how-table">MESA 04</span></div><span className="how-scan-line" /></div>}
-      {step === 1 && <div className="how-search-stage"><div className="how-search"><Search size={20} /><span className="how-typing">La bicicleta</span><span className="how-caret" /></div><div className="how-results">{songs.map(song => <Song title={song} key={song} />)}</div></div>}
-      {step === 2 && <div className="how-request-stage"><div className="how-request-source"><Song /><span className="how-request-button">Pedir <ArrowRight /></span></div><div className="how-flight"><Song /></div><div className="how-queue-target"><span className="how-scene-brand">COLA</span><div className="how-queue-line" /><div className="how-queue-line" /><div className="how-queue-arrival"><Music2 size={18} /><span>La bicicleta</span></div></div></div>}
-      {step === 3 && <div className="how-playing-stage"><div className="how-tv"><span className="how-scene-brand">TONO.</span><div className="how-tv-center"><span className="how-record"><Music2 size={36} /></span><strong>La bicicleta</strong><small>Versión original</small><Equalizer /></div><div className="how-playback"><Play size={12} fill="currentColor" /><span /></div></div><div className="how-tv-stand" /><div className="how-playing-queue"><Equalizer /><span>La bicicleta</span><span className="how-next">Vivir mi vida <ArrowRight size={14} /></span></div></div>}
+    <div className="how-scene" aria-hidden="true">
+      <div className="how-visual">
+        <span className="how-visual-ring how-visual-ring-1" />
+        <span className="how-visual-ring how-visual-ring-2" />
+        <span className="how-visual-core"><Icon size={84} strokeWidth={1.3} /></span>
+      </div>
     </div>
   );
 }
@@ -85,7 +80,7 @@ export function HowItWorks() {
     <section id="como" ref={sectionRef} className="how-section">
       <div className="how-pinned">
         <div className="how-inner">
-          <div className="how-heading"><p>02 — Cómo funciona</p><h2><WordReveal>Cuatro pasos. <span className="how-heading-accent">Cero caos.</span></WordReveal></h2></div>
+          <div className="how-heading"><p>02 — Cómo funciona</p><h2><WordReveal>Así de simple para tus clientes. <span className="how-heading-accent">Así de fácil para ti.</span></WordReveal></h2></div>
           <div className="how-desktop-stage">
             {steps.map((step, i) => <div key={step.title} className={`how-panel ${active === i ? "how-active" : i < active ? "how-before" : "how-after"}`} aria-hidden={active !== i}>
               <div className="how-copy"><p className="how-counter">0{i + 1}<span>/04</span></p><h3>{step.title}</h3><p className="how-description">{step.text}</p></div>

@@ -112,12 +112,15 @@ export class QueueService {
    * Busqueda de la mesa y del DJ: 1) biblioteca local (si hay coincidencias, solo esas);
    * 2) videos que ya estan en la nube (R2), primero; 3) YouTube / cache.
    */
-  async search(businessId: string, query: string, mode: 'KARAOKE' | 'ANY', provider: 'YOUTUBE' | 'GOOGLE') {
+  async search(businessId: string, query: string, searchMode: 'KARAOKE' | 'ANY' | 'MUSIC', provider: 'YOUTUBE' | 'GOOGLE') {
+    // MUSIC: musica normal, sin versiones karaoke
+    const mode: 'KARAOKE' | 'ANY' = searchMode === 'KARAOKE' ? 'KARAOKE' : 'ANY';
+    const noKaraoke = (v: { title: string }) => searchMode !== 'MUSIC' || !/karaoke|karaok[eê]|instrumental|pista|sing[- ]?along|backing track/i.test(v.title);
     const local = await this.agents.search(businessId, query);
     if (local.length) return local;
-    const cloud = await this.cloudMatches(businessId, query, mode).catch((e) => { this.log.warn(`Busqueda en la nube: ${e.message}`); return []; });
+    const cloud = (await this.cloudMatches(businessId, query, mode).catch((e) => { this.log.warn(`Busqueda en la nube: ${e.message}`); return []; })).filter(noKaraoke);
     // Si YouTube falla se propaga el error: asi el cliente sigue usando el respaldo de Google
-    const found = await this.yt.searchSongs(query, mode, provider);
+    const found = (await this.yt.searchSongs(query, mode, provider)).filter(noKaraoke);
     const inCloud = new Set(cloud.map((v) => v.videoId));
     return [...cloud, ...found.filter((v) => !inCloud.has(v.videoId))];
   }
@@ -1056,7 +1059,7 @@ export class QueueService {
     if (!r) throw new NotFoundException('Solicitud no encontrada');
     if (r.source !== 'YOUTUBE' || !['PENDING', 'APPROVED'].includes(r.status)) return { items: [] };
     const b = await this.prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { searchMode: true } });
-    const mode = (await this.plans.has(businessId, 'searchAny')) ? b.searchMode : 'KARAOKE';
+    const mode: 'KARAOKE' | 'ANY' = (await this.plans.has(businessId, 'searchAny')) && b.searchMode !== 'KARAOKE' ? 'ANY' : 'KARAOKE';
     const skip = new Set([r.videoId, ...(this.tried.get(r.id) ?? [])]);
     // El titulo del video trae ruido ("Karaoke Version", corchetes, "Official"...): se limpia para buscar la cancion, no esa subida
     const clean = r.title

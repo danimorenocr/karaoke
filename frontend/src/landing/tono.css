@@ -248,7 +248,7 @@ html:has(.tono-skin) { scroll-behavior: smooth; background: oklch(0.14 0.02 300)
 .login-back:hover { color: var(--neon); }
 .login-back svg { width: 15px; }
 .login-center { position: relative; z-index: 1; display: flex; width: 100%; max-width: 500px; flex: 1; flex-direction: column; align-items: center; justify-content: center; margin-inline: auto; padding-block: 48px; }
-.login-brand { margin-bottom: 30px; font: 900 29px var(--font-display); letter-spacing: -0.06em; }
+.login-brand { display: block; margin-bottom: 30px; }
 .login-card { position: relative; width: 100%; overflow: hidden; padding: 34px 24px; border: 1px solid var(--border); border-radius: 24px; background: color-mix(in oklab, var(--card) 88%, transparent); box-shadow: 0 28px 90px color-mix(in oklab, var(--background) 80%, transparent); }
 .login-card-accent { position: absolute; inset: 0 20% auto; height: 2px; background: linear-gradient(90deg, var(--hot), var(--neon)); }
 .login-form-kicker { margin-bottom: 14px; color: var(--hot); font: 700 10px var(--font-display); letter-spacing: 0.24em; text-transform: uppercase; }
@@ -324,14 +324,14 @@ html:has(.tono-skin) { scroll-behavior: smooth; background: oklch(0.14 0.02 300)
 /* ---------- Panel del DJ (estilo neón) ----------
  * Solo cambia lo visual dentro de .dj-skin; la lógica y las llamadas al backend siguen igual.
  */
-.dj-skin { --card: oklch(0.18 0.028 300); background: var(--background); }
-.dj-skin .dj-aside { background: oklch(0.12 0.02 300); border-color: var(--border); }
+.dj-skin { --background: oklch(0.12 0.02 300); --card: oklch(0.18 0.028 300); background: var(--background); }
+.dj-skin .dj-aside { background: var(--background); border-color: var(--border); }
 .dj-skin .dj-topbar { background: color-mix(in oklab, var(--background) 88%, transparent); border-bottom: 1px solid var(--border); }
 .dj-skin .dj-wordmark { display: block; text-align: center; font: 900 2rem/1 var(--font-display); letter-spacing: -0.03em; color: var(--foreground); }
 .dj-skin .dj-wordmark span { color: var(--neon); }
 .dj-skin .dj-avatar { background: var(--neon); color: var(--neon-foreground); }
 .dj-skin h1 { font-family: var(--font-display); }
-.dj-skin [data-card] { background: var(--card); border-color: var(--border); border-radius: 1.5rem; }
+.dj-skin [data-card] { background: var(--card); border-color: var(--border); border-radius: 1rem; }
 .dj-skin [data-card] > h2 { font-family: var(--font-display); font-size: 0.7rem; letter-spacing: 0.14em; color: var(--muted-foreground); border-color: var(--border); }
 .dj-skin [data-card] > h2 > span:last-child:not(:first-child) { background: color-mix(in oklab, var(--neon) 16%, transparent); color: var(--neon); }
 .dj-skin [data-btn] { border-radius: 9999px; font-weight: 700; }
@@ -341,14 +341,16 @@ html:has(.tono-skin) { scroll-behavior: smooth; background: oklch(0.14 0.02 300)
 .dj-skin [data-btn="danger"] { background: color-mix(in oklab, var(--hot) 16%, transparent); color: oklch(0.82 0.13 350); }
 .dj-skin [data-btn="danger"]:hover { background: color-mix(in oklab, var(--hot) 26%, transparent); }
 .dj-skin [data-btn="ok"] { background: var(--neon); color: var(--neon-foreground); }
-.dj-skin [data-accent="bar"] { background: linear-gradient(90deg, var(--hot), var(--neon)) !important; box-shadow: 0 0 14px -2px var(--neon); }
+.dj-skin [data-accent="bar"] { background: var(--neon) !important; box-shadow: 0 0 14px -2px var(--neon); }
 .dj-skin [data-accent="soft"] { border-color: color-mix(in oklab, var(--neon) 40%, transparent) !important; background: color-mix(in oklab, var(--neon) 8%, transparent) !important; }
 .dj-skin [data-accent="soft"] circle { stroke: color-mix(in oklab, var(--neon) 20%, transparent); }
 .dj-skin [data-accent="soft"] path { stroke: var(--neon); }
 .dj-skin [data-chip="on"] { background: var(--neon) !important; border-color: var(--neon) !important; color: var(--neon-foreground) !important; }
-.dj-skin [data-input], .dj-skin [data-card] input:not([type=checkbox]) { background: oklch(0.12 0.02 300); border-color: var(--border); border-radius: 0.9rem; padding-block: 0.8rem; }
+.dj-skin [data-input], .dj-skin [data-card] input:not([type=checkbox]):not([type=color]):not([type=file]) { background: oklch(0.12 0.02 300); border-color: var(--border); border-radius: 0.9rem; padding-block: 0.8rem; }
 .dj-skin [data-input]:focus { border-color: var(--neon); box-shadow: 0 0 0 3px color-mix(in oklab, var(--neon) 18%, transparent); }
-.dj-skin [data-select], .dj-skin [data-card] select { background: var(--secondary); border: 1px solid var(--border); border-radius: 9999px; padding-inline: 0.75rem; color: var(--foreground); }
+.dj-skin [data-select], .dj-skin [data-card] select { appearance: none; -webkit-appearance: none; cursor: pointer; background-color: var(--secondary); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c0f447' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.6rem center; background-size: 0.9rem; border: 1px solid var(--border); border-radius: 9999px; padding: 0.4rem 2rem 0.4rem 0.9rem; color: var(--foreground); font-weight: 600; transition: border-color .15s; }
+.dj-skin [data-select]:hover, .dj-skin [data-card] select:hover, .dj-skin [data-select]:focus, .dj-skin [data-card] select:focus { border-color: color-mix(in oklab, var(--neon) 55%, transparent); outline: none; }
+.dj-skin [data-select] option, .dj-skin [data-card] select option { background: oklch(0.18 0.028 300); color: var(--foreground); }
 .dj-skin .dj-chip { display: inline-flex; align-items: center; gap: 0.4rem; border: 1px solid var(--border); background: var(--secondary); color: var(--muted-foreground); border-radius: 9999px; padding: 0.35rem 0.8rem; font-size: 0.8rem; font-weight: 600; }
 .dj-skin .dj-chip::before { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 9999px; background: var(--muted-foreground); }
 .dj-skin .dj-chip[data-chip-status="ok"] { color: var(--neon); border-color: color-mix(in oklab, var(--neon) 35%, transparent); }
@@ -358,11 +360,47 @@ html:has(.tono-skin) { scroll-behavior: smooth; background: oklch(0.14 0.02 300)
 .dj-skin .dj-chip > * { color: inherit !important; font-weight: inherit; }
 .dj-skin .dj-alert { border: 1px solid color-mix(in oklab, var(--hot) 45%, transparent); background: color-mix(in oklab, var(--hot) 14%, var(--background)); color: oklch(0.93 0.04 350); }
 .dj-skin .dj-alert svg { color: var(--hot); }
-.dj-skin .dj-now { border-color: color-mix(in oklab, var(--neon) 22%, var(--border)); background:
-  radial-gradient(80% 120% at 100% 0%, color-mix(in oklab, var(--hot) 22%, transparent), transparent 70%),
-  radial-gradient(60% 100% at 0% 100%, color-mix(in oklab, var(--neon) 10%, transparent), transparent 70%), var(--card); }
+.dj-skin .dj-now { border-color: color-mix(in oklab, var(--neon) 35%, var(--border)); background: var(--card); }
+.dj-skin .dj-now[data-paused] { border-color: #facc15; }
+.dj-skin .dj-now[data-paused] .dj-now-label { color: #facc15; }
 .dj-skin .dj-now-label { color: var(--neon); font-family: var(--font-display); font-size: 0.7rem; letter-spacing: 0.14em; }
 .dj-skin .dj-now-title { font-family: var(--font-display); letter-spacing: -0.02em; }
 .dj-skin main [data-qrow], .dj-skin main [data-qgroup] { border-color: var(--border); }
 .dj-skin main [data-qrow]:hover { border-color: color-mix(in oklab, var(--neon) 35%, transparent); }
 .dj-skin [data-card] > h2 select { font-family: var(--font-tono); letter-spacing: 0; font-weight: 600; }
+
+.dj-skin [data-card] input[type=color] { padding: 3px; border-radius: 0.9rem; border: 1px solid var(--border); background: var(--secondary); }
+.dj-skin [data-card] input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.dj-skin [data-card] input[type=color]::-webkit-color-swatch { border: 0; border-radius: 0.65rem; }
+.dj-skin main table thead { font-family: var(--font-display); font-size: 0.65rem; letter-spacing: 0.12em; color: var(--muted-foreground); }
+.dj-skin main table tbody { --tw-divide-opacity: 1; }
+.dj-skin main table tbody tr { border-color: var(--border); }
+.dj-skin main table tbody tr:hover { background: color-mix(in oklab, var(--neon) 5%, transparent); }
+
+/* Cifras en vivo: destello cuando cambia el valor y entrada escalonada de las tarjetas */
+@keyframes count-flash { 0% { text-shadow: 0 0 0 transparent; transform: scale(1); } 40% { text-shadow: 0 0 28px var(--neon); transform: scale(1.08); } 100% { text-shadow: 0 0 0 transparent; transform: scale(1); } }
+.count-flash { display: inline-block; animation: count-flash 900ms ease-out; }
+@keyframes client-swap { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.client-swap { animation: client-swap 300ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .count-flash, .client-swap { animation: none; } }
+
+/* Cómo funciona: visual simple por paso */
+.how-visual { position: relative; display: grid; place-items: center; width: 300px; height: 300px; }
+.how-visual-ring { position: absolute; border-radius: 50%; border: 1px solid color-mix(in oklab, var(--neon) 30%, transparent); }
+.how-visual-ring-1 { inset: 0; }
+.how-visual-ring-2 { inset: 38px; border-color: color-mix(in oklab, var(--neon) 55%, transparent); }
+.how-visual-core { position: relative; display: grid; place-items: center; width: 168px; height: 168px; border-radius: 50%; background: var(--card); border: 1px solid var(--border); color: var(--neon); }
+
+/* Cómo funciona en celular/tablet: pasos en carrusel horizontal (deslizar) en vez de una lista larga hacia abajo */
+@media (max-width: 1023.98px) {
+  .how-mobile-steps { display: flex; gap: 28px; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: -20px; padding-inline: 20px; padding-bottom: 8px; scrollbar-width: none; }
+  .how-mobile-steps::-webkit-scrollbar { display: none; }
+  .how-mobile-step { flex: 0 0 86%; scroll-snap-align: center; padding-block: 12px 0; border: 0; }
+  .how-mobile-step:last-child { padding-bottom: 0; }
+  .how-mobile-step .how-scene { height: 220px; margin-top: 12px; }
+  .how-mobile-step .how-visual { width: 210px; height: 210px; }
+  .how-mobile-step .how-visual-ring-2 { inset: 26px; }
+  .how-mobile-step .how-visual-core { width: 118px; height: 118px; }
+  .how-mobile-step .how-visual-core svg { width: 56px; height: 56px; }
+  .how-mobile-step .how-counter { margin-bottom: 12px; }
+}

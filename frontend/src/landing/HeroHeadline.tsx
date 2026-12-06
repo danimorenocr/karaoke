@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
-const words = 'Tus clientes piden la canción desde su mesa. Tono la pone.'.split(' ');
 
 /** Mide las líneas reales del texto para que la máscara siga la pantalla y la fuente actuales. */
-export function HeroHeadline() {
+/** `text`: titular; las palabras desde `outlineFrom` salen con trazo (segunda frase). */
+export function HeroHeadline({ text, outlineFrom }: { text: string; outlineFrom: number }) {
+  const words = useMemo(() => text.split(' '), [text]);
   const measureRef = useRef<HTMLSpanElement>(null);
   const [lines, setLines] = useState<number[][]>([]);
 
@@ -28,14 +29,14 @@ export function HeroHeadline() {
     void document.fonts.ready.then(measure);
     measure();
     return () => { disposed = true; observer.disconnect(); };
-  }, []);
+  }, [words]);
 
-  const word = (index: number) => <span key={index} className={index >= 8 ? 'text-outline' : undefined}>{words[index]}</span>;
+  const word = (index: number) => <span key={index} className={index >= outlineFrom ? 'text-outline' : undefined}>{words[index]}</span>;
 
   return (
-    <h1 className="hero-headline text-5xl font-black leading-[0.95] md:text-7xl" aria-label={words.join(' ')}>
+    <h1 className="hero-headline text-4xl font-black leading-[0.98] sm:text-5xl xl:text-6xl" aria-label={words.join(' ')}>
       <span ref={measureRef} className="hero-line-measure" aria-hidden="true">
-        {words.map((text, index) => <span key={index}><span data-hero-word className={index >= 8 ? 'text-outline' : undefined}>{text}</span>{index < words.length - 1 ? ' ' : ''}</span>)}
+        {words.map((text, index) => <span key={index}><span data-hero-word className={index >= outlineFrom ? 'text-outline' : undefined}>{text}</span>{index < words.length - 1 ? ' ' : ''}</span>)}
       </span>
       <span aria-hidden="true">
         {lines.length ? lines.map((line, index) => (

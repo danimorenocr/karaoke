@@ -71,7 +71,7 @@ class PublicController {
     // en "solo karaoke" la mesa no puede forzar una busqueda normal
     const canAny = await this.plans.has(table.businessId, 'searchAny');
     const wanted = mode === 'KARAOKE' || mode === 'ANY' ? mode : table.business.searchMode;
-    const m = canAny && table.business.searchMode === 'ANY' ? wanted : 'KARAOKE';
+    const m = !canAny ? 'KARAOKE' : table.business.searchMode === 'MUSIC' ? 'MUSIC' : table.business.searchMode === 'ANY' ? wanted : 'KARAOKE';
     // Los comensales buscan por nombre: no se aceptan links pegados (el DJ si puede, por su propio buscador)
     if (/https?:\/\/|youtu\.?be|youtube\.com/i.test(q)) throw new BadRequestException('Escribe el nombre de la canción o del artista');
     return this.q.search(table.businessId, q, m, table.business.searchProvider);

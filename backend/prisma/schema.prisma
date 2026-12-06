@@ -17,6 +17,8 @@ enum Role {
 enum SearchMode {
   KARAOKE
   ANY
+  // Solo musica normal: nunca versiones karaoke
+  MUSIC
 }
 
 // Por donde se buscan las canciones: API de YouTube (con cache) o Google Programmable Search
@@ -305,4 +307,17 @@ model PasswordReset {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+// Datos para pagar el servicio (una sola fila, id "main"): los edita el super admin y los ven los clientes
+model PaymentSettings {
+  id        String   @id @default("main")
+  // Numero de WhatsApp (con indicativo, solo digitos) al que se envia el comprobante
+  whatsapp  String   @default("")
+  holder    String   @default("")
+  // [{ name, value }]: Nequi, Bre-B, etc.
+  methods   Json     @default("[]")
+  // Imagen del codigo QR de pago (data URL)
+  qrImage   String?
+  updatedAt DateTime @updatedAt
 }

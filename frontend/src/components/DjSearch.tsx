@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, fmtDuration, pub } from '../lib/api';
 import { SkeletonList, Thumb } from './ui';
 import { ACCENT, Btn, Card } from './kit';
+import TableSelect from './TableSelect';
 import GoogleSearch, { GOOGLE_CSE_ID, GoogleItem } from './GoogleSearch';
 
 const compact = new Intl.NumberFormat('es', { notation: 'compact', maximumFractionDigits: 1 });
@@ -110,15 +111,7 @@ export default function DjSearch({ tables, mode, onAdded, toast }: Props) {
     <Card
       title="Agregar canción"
       right={
-        <select
-          value={tableId}
-          onChange={(e) => { setTableId(e.target.value); localStorage.setItem('dj_table', e.target.value); }}
-          data-select className="rounded-lg border border-white/10 bg-[#0b1624] px-2 py-1 text-xs normal-case text-slate-200 outline-none"
-          title="Mesa a nombre de la cual se registra"
-        >
-          {tables.length === 0 && <option value="">Sin mesas</option>}
-          {tables.map((t) => <option key={t.id} value={t.id}>A nombre de: {t.name}</option>)}
-        </select>
+        <TableSelect tables={tables} value={tableId} onChange={(id) => { setTableId(id); localStorage.setItem('dj_table', id); }} />
       }
     >
       <input

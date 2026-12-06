@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import * as bcrypt from 'bcryptjs';
+import { hashPassword } from './auth/password';
 import { AppModule } from './app.module';
 import { PrismaService } from './prisma/prisma.service';
 import { MetricsService } from './stats/metrics.service';
@@ -14,7 +14,7 @@ async function seedSuperAdmin(prisma: PrismaService) {
   if (!email || !password) return;
   if (await prisma.user.findFirst({ where: { role: 'SUPER_ADMIN' } })) return;
   await prisma.user.create({
-    data: { name: 'Super Admin', email, passwordHash: await bcrypt.hash(password, 10), role: 'SUPER_ADMIN' },
+    data: { name: 'Super Admin', email, passwordHash: await hashPassword(password), role: 'SUPER_ADMIN' },
   });
   new Logger('Seed').log(`Super admin creado: ${email}`);
 }
