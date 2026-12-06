@@ -1,13 +1,59 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, auth, SessionUser } from '../lib/api';
-import { Headphones } from '../components/art';
-import { ACCENT, Brand, Btn, Icon } from '../components/kit';
+import { ArrowLeft, ArrowRight, Building2, Clock, Eye, EyeOff, KeyRound, LockKeyhole, Mail, MessageCircle, Phone, User } from 'lucide-react';
 import { cop, PAY_HOLDER, PAY_METHODS, PlanId, usePlans, waLink } from '../landing/config';
 
 export const homeFor = (role: SessionUser['role']) => (role === 'SUPER_ADMIN' ? '/super-admin' : role === 'ADMIN' ? '/admin' : '/dj');
 
-const inputCls = 'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-slate-100 outline-none placeholder:text-slate-500 focus:border-indigo-300/50';
+
+
+/** Marco común de las pantallas de acceso: tarjeta centrada con acentos neón. */
+function AuthShell({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return (
+    <main className="tono-skin login-page">
+      <header className="login-header">
+        <Link to="/" className="login-back"><ArrowLeft /> Volver al inicio</Link>
+      </header>
+      <div className="login-center">
+        <Link to="/" className="login-brand" aria-label="TONO, volver al inicio">TONO<span className="text-neon">.</span></Link>
+        <section className="login-card">
+          <div className="login-card-accent" aria-hidden="true" />
+          {children}
+        </section>
+        {note && <p className="login-client-note">{note}</p>}
+      </div>
+      <footer className="login-legal">
+        <Link to="/privacidad">Privacidad</Link>
+        <span aria-hidden="true">✦</span>
+        <Link to="/terminos">Términos</Link>
+      </footer>
+    </main>
+  );
+}
+
+function Head({ kicker, title, intro }: { kicker: string; title: string; intro: ReactNode }) {
+  return (
+    <>
+      <p className="login-form-kicker">{kicker}</p>
+      <h1>{title}<span className="text-neon">.</span></h1>
+      <p className="login-form-intro">{intro}</p>
+    </>
+  );
+}
+
+function Field({ id, label, icon, children }: { id: string; label: string; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="login-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="login-input-wrap">{icon}{children}</div>
+    </div>
+  );
+}
+
+const Alert = ({ kind, children }: { kind: 'error' | 'info'; children: ReactNode }) => (
+  <div className={`login-alert login-alert-${kind}`} role={kind === 'error' ? 'alert' : 'status'}>{children}</div>
+);
 
 export default function Login() {
   const nav = useNavigate();
@@ -102,61 +148,60 @@ export default function Login() {
     return () => clearInterval(id);
   }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const toggle = (
+    <button type="button" className="login-password-toggle" onClick={() => setShow((v) => !v)} aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={show}>
+      {show ? <EyeOff /> : <Eye />}<span>{show ? 'Ocultar' : 'Mostrar'}</span>
+    </button>
+  );
+
   if (rec) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#05060a] px-5 py-10 text-slate-100" style={{ fontFamily: "'Nunito', system-ui, sans-serif", backgroundImage: `radial-gradient(60% 45% at 50% 0%, ${ACCENT}26, transparent 70%)` }}>
-        <div className="page-in w-full max-w-sm">
-          <Brand size="lg" />
-          <div className="mt-6 text-xs font-semibold uppercase tracking-[.3em]" style={{ color: ACCENT }}>Recuperar acceso</div>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight">{rec.step === 'email' ? '¿Olvidaste tu contraseña?' : 'Revisa tu correo'}</h1>
-          <p className="mt-2 text-sm text-slate-400">{rec.step === 'email' ? 'Escribe tu correo y te enviamos un código de verificación.' : 'Escribe el código y elige una contraseña nueva.'}</p>
-
-          {rec.step === 'email' ? (
-            <form onSubmit={sendCode} className="mt-7 space-y-4">
-              <label className="grid gap-1.5 text-sm">
-                <span className="font-medium text-slate-300">Correo</span>
-                <input className={inputCls} type="email" autoComplete="username" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
-              </label>
-              {error && <div className="rounded-xl border border-red-400/30 bg-red-500/15 p-3 text-sm text-red-200" role="alert">{error}</div>}
-              <Btn kind="accent" className="w-full !rounded-2xl py-3.5 text-base font-bold" disabled={busy}>{busy ? 'Enviando…' : 'Enviar código'}</Btn>
-            </form>
-          ) : (
-            <form onSubmit={resetPassword} className="mt-7 space-y-4">
-              {info && <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm text-slate-300" role="status">{info}</div>}
-              <label className="grid gap-1.5 text-sm">
-                <span className="font-medium text-slate-300">Código</span>
-                <input className={`${inputCls} text-center text-2xl font-bold tracking-[.5em]`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required pattern="[0-9]{6}" title="Código de 6 dígitos" autoFocus />
-              </label>
-              <label className="relative grid gap-1.5 text-sm">
-                <span className="font-medium text-slate-300">Contraseña nueva</span>
-                <input className={`${inputCls} pr-24`} type={show ? 'text' : 'password'} autoComplete="new-password" placeholder="Mínimo 8 caracteres" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
-                <button type="button" onClick={() => setShow((v) => !v)} className="absolute bottom-3 right-4 text-xs font-semibold text-slate-400 hover:text-slate-200">{show ? 'Ocultar' : 'Mostrar'}</button>
-              </label>
-              {error && <div className="rounded-xl border border-red-400/30 bg-red-500/15 p-3 text-sm text-red-200" role="alert">{error}</div>}
-              <Btn kind="accent" className="w-full !rounded-2xl py-3.5 text-base font-bold" disabled={busy || code.length !== 6}>{busy ? 'Guardando…' : 'Cambiar contraseña'}</Btn>
-              <button type="button" disabled={busy} onClick={() => sendCode()} className="w-full text-center text-sm text-slate-400 hover:text-slate-200">¿No llegó? Reenviar código</button>
-            </form>
-          )}
-          <p className="mt-6 text-center text-sm"><button type="button" onClick={() => { setRec(null); setError(''); setInfo(''); setPassword(''); }} className="inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-200"><Icon name="back" className="h-3.5 w-3.5" />Volver a iniciar sesión</button></p>
-        </div>
-      </div>
+      <AuthShell>
+        <Head kicker="Recuperar acceso" title={rec.step === 'email' ? '¿Olvidaste tu contraseña?' : 'Revisa tu correo'} intro={rec.step === 'email' ? 'Escribe tu correo y te enviamos un código de verificación.' : 'Escribe el código y elige una contraseña nueva.'} />
+        {rec.step === 'email' ? (
+          <form onSubmit={sendCode} className="login-form">
+            <Field id="rec-email" label="Correo" icon={<Mail aria-hidden="true" />}>
+              <input id="rec-email" className="login-input" type="email" autoComplete="username" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+            </Field>
+            {error && <Alert kind="error">{error}</Alert>}
+            <button className="login-submit" disabled={busy}>{busy ? 'Enviando…' : <>Enviar código <ArrowRight /></>}</button>
+          </form>
+        ) : (
+          <form onSubmit={resetPassword} className="login-form">
+            {info && <Alert kind="info">{info}</Alert>}
+            <Field id="rec-code" label="Código">
+              <input id="rec-code" className="login-input login-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required pattern="[0-9]{6}" title="Código de 6 dígitos" autoFocus />
+            </Field>
+            <Field id="rec-pass" label="Contraseña nueva" icon={<LockKeyhole aria-hidden="true" />}>
+              <input id="rec-pass" className="login-input login-password-input" type={show ? 'text' : 'password'} autoComplete="new-password" placeholder="Mínimo 8 caracteres" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
+              {toggle}
+            </Field>
+            {error && <Alert kind="error">{error}</Alert>}
+            <button className="login-submit" disabled={busy || code.length !== 6}>{busy ? 'Guardando…' : <>Cambiar contraseña <ArrowRight /></>}</button>
+            <button type="button" disabled={busy} onClick={() => sendCode()} className="login-link text-center">¿No llegó? Reenviar código</button>
+          </form>
+        )}
+        <p className="login-register">
+          <button type="button" onClick={() => { setRec(null); setError(''); setInfo(''); setPassword(''); }} className="login-link inline-flex items-center gap-1.5"><ArrowLeft className="h-3.5 w-3.5" />Volver a iniciar sesión</button>
+        </p>
+      </AuthShell>
     );
   }
 
   if (pay?.review) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#05060a] px-5 py-10 text-slate-100" style={{ fontFamily: "'Nunito', system-ui, sans-serif", backgroundImage: `radial-gradient(60% 45% at 50% 0%, ${ACCENT}26, transparent 70%)` }}>
-        <div className="page-in w-full max-w-md text-center">
-          <Brand size="lg" />
-          <div className="mx-auto mt-6 grid h-16 w-16 place-items-center rounded-full " style={{ background: ACCENT + '22', color: ACCENT }} aria-hidden><Icon name="clock" className="h-8 w-8" /></div>
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight">Estamos revisando tu pago</h1>
-          <p className="mt-3 text-sm text-slate-400">Apenas lo confirmemos tendrás acceso a <b className="text-slate-200">{pay.biz}</b>. Luego solo inicia sesión con tu correo y contraseña.</p>
-          <a href={waLink(`Hola, ya hice el pago de Tono karaoke. Establecimiento: ${pay.biz}. Correo: ${email.trim()}.`)} target="_blank" rel="noreferrer" className="mt-6 block rounded-2xl py-3.5 text-base font-bold text-[#0b1030] hover:brightness-110" style={{ background: ACCENT }}>Enviar comprobante por WhatsApp</a>
-          <Btn className="mt-3 w-full !rounded-2xl py-3.5" disabled={busy} onClick={async () => { setBusy(true); setError(''); const ok = await tryEnter(); setBusy(false); if (!ok) setError('Aún no hemos confirmado tu pago. Esta pantalla se actualiza sola cuando lo hagamos.'); }}>{busy ? 'Revisando…' : 'Ya me confirmaron, entrar'}</Btn>
-          {error && <p className="mt-3 text-sm text-amber-300" role="status">{error}</p>}
-          <p className="mt-3 text-xs text-slate-500">Esta pantalla revisa tu acceso cada pocos segundos y te deja entrar apenas confirmemos el pago.</p>
+      <AuthShell>
+        <div className="text-center">
+          <div className="login-status-icon" aria-hidden="true"><Clock /></div>
+          <Head kicker="Casi listo" title="Estamos revisando tu pago" intro={<>Apenas lo confirmemos tendrás acceso a <b className="text-foreground">{pay.biz}</b>. Luego solo inicia sesión con tu correo y contraseña.</>} />
         </div>
-      </div>
+        <div className="login-form">
+          <a href={waLink(`Hola, ya hice el pago de Tono karaoke. Establecimiento: ${pay.biz}. Correo: ${email.trim()}.`)} target="_blank" rel="noreferrer" className="login-submit"><MessageCircle /> Enviar comprobante por WhatsApp</a>
+          <button type="button" className="login-secondary" disabled={busy} onClick={async () => { setBusy(true); setError(''); const ok = await tryEnter(); setBusy(false); if (!ok) setError('Aún no hemos confirmado tu pago. Esta pantalla se actualiza sola cuando lo hagamos.'); }}>{busy ? 'Revisando…' : 'Ya me confirmaron, entrar'}</button>
+          {error && <Alert kind="error">{error}</Alert>}
+        </div>
+        <p className="login-register">Esta pantalla revisa tu acceso cada pocos segundos y te deja entrar apenas confirmemos el pago.</p>
+      </AuthShell>
     );
   }
 
@@ -164,129 +209,93 @@ export default function Login() {
     const sel = PLANS.find((p) => p.id === pay.plan) ?? PLANS[0];
     const msg = `Hola, ya hice el pago de Tono karaoke (plan ${sel.name}, ${cop(sel.price)}). Establecimiento: ${pay.biz}. Correo: ${email.trim()}.`;
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#05060a] px-5 py-10 text-slate-100" style={{ fontFamily: "'Nunito', system-ui, sans-serif", backgroundImage: `radial-gradient(60% 45% at 50% 0%, ${ACCENT}26, transparent 70%)` }}>
-        <div className="page-in w-full max-w-md">
-          <Brand size="lg" />
-          <div className="mt-6 text-center text-xs font-semibold uppercase tracking-[.3em]" style={{ color: ACCENT }}>Último paso</div>
-          <h1 className="mt-2 text-center text-3xl font-extrabold tracking-tight">Realiza tu pago</h1>
-          <p className="mt-2 text-center text-sm text-slate-400">Tu cuenta de <b className="text-slate-200">{pay.biz}</b> queda lista y se activa en cuanto confirmemos el pago. Paga con Bre-B, Nequi o llave y pulsa «Ya pagué»; mientras tanto no podrás ingresar al panel.</p>
-
-          <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-            <div className="flex items-baseline justify-between"><span className="text-sm text-slate-400">Plan {sel.name}</span><span className="text-3xl font-extrabold">{cop(sel.price)}<small className="text-sm font-normal text-slate-400"> COP/mes</small></span></div>
-            <div className="mt-4 border-t border-white/10 pt-4 text-sm">
-              <div className="mb-3 rounded-xl bg-white/[0.05] px-3 py-2.5"><small className="block text-[11px] uppercase tracking-wider text-slate-400">A nombre de</small><b className="break-words">{PAY_HOLDER}</b></div>
-              {PAY_METHODS.length ? (
-                <ul className="space-y-2">{PAY_METHODS.map((m) => <li key={m.name} className="flex justify-between gap-3"><span className="text-slate-400">{m.name}</span><b>{m.value || 'pídelo por WhatsApp'}</b></li>)}</ul>
-              ) : (
-                <p className="text-slate-300">Escríbenos por WhatsApp y te enviamos los datos de pago.</p>
-              )}
-            </div>
+      <AuthShell>
+        <Head kicker="Último paso" title="Realiza tu pago" intro={<>Tu cuenta de <b className="text-foreground">{pay.biz}</b> queda lista y se activa en cuanto confirmemos el pago. Paga con Bre-B, Nequi o llave y pulsa «Ya pagué»; mientras tanto no podrás ingresar al panel.</>} />
+        <div className="login-pay-box">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm text-muted-foreground">Plan {sel.name}</span>
+            <span className="font-display text-3xl font-black text-neon">{cop(sel.price)}<small className="font-tono text-xs font-normal text-muted-foreground"> COP/mes</small></span>
           </div>
-
-          <a href={waLink(msg)} target="_blank" rel="noreferrer" className="mt-5 block rounded-2xl py-3.5 text-center text-base font-bold text-[#0b1030] hover:brightness-110" style={{ background: ACCENT }}>Enviar comprobante por WhatsApp</a>
-          {error && <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/15 p-3 text-sm text-red-200" role="alert">{error}</div>}
-          <Btn className="mt-3 w-full !rounded-2xl py-3.5" disabled={busy || !password} onClick={paid}>{busy ? 'Enviando…' : 'Ya pagué'}</Btn>
-          <p className="mt-6 text-center text-xs text-slate-500"><Link to="/" className="inline-flex items-center gap-1.5 hover:text-slate-300"><Icon name="back" className="h-3.5 w-3.5" />Volver al inicio</Link></p>
+          <div className="mt-4 border-t border-border pt-4 text-sm">
+            <div className="mb-3 rounded-xl bg-secondary/60 px-3 py-2.5"><small className="block text-[11px] uppercase tracking-wider text-muted-foreground">A nombre de</small><b className="break-words">{PAY_HOLDER}</b></div>
+            {PAY_METHODS.length ? (
+              <ul className="space-y-2">{PAY_METHODS.map((m) => <li key={m.name} className="flex justify-between gap-3"><span className="text-muted-foreground">{m.name}</span><b>{m.value || 'pídelo por WhatsApp'}</b></li>)}</ul>
+            ) : (
+              <p className="text-muted-foreground">Escríbenos por WhatsApp y te enviamos los datos de pago.</p>
+            )}
+          </div>
         </div>
-      </div>
+        <div className="login-form">
+          <a href={waLink(msg)} target="_blank" rel="noreferrer" className="login-submit"><MessageCircle /> Enviar comprobante por WhatsApp</a>
+          {error && <Alert kind="error">{error}</Alert>}
+          <button type="button" className="login-secondary" disabled={busy || !password} onClick={paid}>{busy ? 'Enviando…' : 'Ya pagué'}</button>
+        </div>
+      </AuthShell>
     );
   }
 
+  const isLogin = mode === 'login';
   return (
-    <div className="grid min-h-dvh bg-[#05060a] text-slate-100 lg:grid-cols-[1.1fr_1fr]" style={{ fontFamily: "'Nunito', system-ui, sans-serif" }}>
-      {/* Panel de marca */}
-      <section className="relative hidden overflow-hidden border-r border-white/[0.07] lg:block" style={{ background: `radial-gradient(70% 60% at 70% 30%, ${ACCENT}26, transparent 70%), radial-gradient(60% 50% at 10% 100%, #6d28d922, transparent 70%), linear-gradient(180deg,#07080c,#05060a)` }}>
-        <div className="absolute left-12 top-12"><Brand size="lg" /></div>
-        <Headphones className="absolute left-1/2 top-[34%] w-[34rem] max-w-[80%] -translate-x-1/2 drop-shadow-[0_0_60px_rgba(169,184,255,.25)]" />
-        <div className="absolute inset-x-12 bottom-14">
-          <p className="text-5xl leading-tight text-slate-100" style={{ fontFamily: "'Caveat', cursive" }}>
-            Tu karaoke,<br />tu estilo <span style={{ color: ACCENT }}><Icon name="heart" className="inline h-9 w-9 align-[-.1em]" /></span>
-          </p>
-          <p className="mt-4 max-w-sm text-[15px] text-slate-400">Administra tus mesas, personaliza la experiencia de cada una y deja que la música haga el resto.</p>
+    <AuthShell note="¿Eres cliente? Escanea el QR de tu mesa para pedir tu canción.">
+      <Head kicker={isLogin ? 'Acceso para tu bar' : 'Nuevo establecimiento'} title={isLogin ? 'Inicia sesión' : 'Crea tu cuenta'} intro={isLogin ? 'Tu panel. Tu cola. Tu noche.' : 'Registra tu bar y empieza a recibir canciones en minutos.'} />
+
+      <form onSubmit={submit} className="login-form">
+        {!isLogin && (
+          <>
+            <Field id="biz" label="Nombre del establecimiento" icon={<Building2 aria-hidden="true" />}>
+              <input id="biz" className="login-input" placeholder="Mi bar" value={bizName} onChange={(e) => setBizName(e.target.value)} required minLength={2} maxLength={80} autoFocus />
+            </Field>
+            <Field id="name" label="Tu nombre" icon={<User aria-hidden="true" />}>
+              <input id="name" className="login-input" autoComplete="name" placeholder="Nombre y apellido" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} />
+            </Field>
+            <Field id="phone" label="WhatsApp" icon={<Phone aria-hidden="true" />}>
+              <input id="phone" className="login-input" type="tel" inputMode="tel" autoComplete="tel" placeholder="318 941 3881" value={phone} onChange={(e) => setPhone(e.target.value)} required pattern="\+?[0-9 ()\-]{7,18}" title="Número de celular con WhatsApp" />
+            </Field>
+            <fieldset className="login-field">
+              <legend className="mb-2.5">Plan</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {PLANS.map((p) => (
+                  <button key={p.id} type="button" onClick={() => setPlan(p.id)} aria-pressed={plan === p.id} className="login-plan">
+                    <small>{p.name}</small>
+                    <strong>{cop(p.price)}<span> /mes</span></strong>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          </>
+        )}
+        <Field id="email" label="Correo" icon={<Mail aria-hidden="true" />}>
+          <input id="email" className="login-input" type="email" autoComplete="username" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={isLogin} />
+        </Field>
+        <div className="grid gap-2.5">
+          <Field id="password" label="Contraseña" icon={<LockKeyhole aria-hidden="true" />}>
+            <input id="password" className="login-input login-password-input" type={show ? 'text' : 'password'} autoComplete={isLogin ? 'current-password' : 'new-password'} placeholder={isLogin ? 'Tu contraseña' : 'Mínimo 8 caracteres'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={isLogin ? undefined : 8} />
+            {toggle}
+          </Field>
+          {isLogin && (
+            <div className="text-right"><button type="button" onClick={() => { setRec({ step: 'email' }); setError(''); setInfo(''); setPassword(''); }} className="login-link inline-flex items-center gap-1.5"><KeyRound className="h-3.5 w-3.5" />¿Olvidaste tu contraseña?</button></div>
+          )}
         </div>
-      </section>
 
-      {/* Formulario */}
-      <main className="flex items-center justify-center px-5 py-10">
-        <div className="page-in w-full max-w-sm">
-          <div className="mb-8 lg:hidden"><Brand size="lg" /></div>
-          <div className="text-xs font-semibold uppercase tracking-[.3em]" style={{ color: ACCENT }}>{mode === 'login' ? 'Bienvenido' : 'Nuevo establecimiento'}</div>
-          <h1 className="mt-2 text-4xl font-extrabold tracking-tight">{mode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}</h1>
-          <p className="mt-2 text-sm text-slate-400">{mode === 'login' ? 'Ingresa a tu panel de administración o DJ.' : 'Registra tu bar y empieza a recibir canciones en minutos.'}</p>
+        {info && !error && <Alert kind="info">{info}</Alert>}
+        {error && <Alert kind="error">{error}</Alert>}
 
-          <form onSubmit={submit} className="mt-8 space-y-4">
-            {mode === 'register' && (
-              <>
-                <label className="grid gap-1.5 text-sm">
-                  <span className="font-medium text-slate-300">Nombre del establecimiento</span>
-                  <input className={inputCls} placeholder="Mi bar" value={bizName} onChange={(e) => setBizName(e.target.value)} required minLength={2} maxLength={80} autoFocus />
-                </label>
-                <label className="grid gap-1.5 text-sm">
-                  <span className="font-medium text-slate-300">Tu nombre</span>
-                  <input className={inputCls} autoComplete="name" placeholder="Nombre y apellido" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} />
-                </label>
-              </>
-            )}
-            {mode === 'register' && (
-              <>
-                <label className="grid gap-1.5 text-sm">
-                  <span className="font-medium text-slate-300">WhatsApp</span>
-                  <input className={inputCls} type="tel" inputMode="tel" autoComplete="tel" placeholder="318 941 3881" value={phone} onChange={(e) => setPhone(e.target.value)} required pattern="\+?[0-9 ()\-]{7,18}" title="Número de celular con WhatsApp" />
-                </label>
-                <fieldset className="grid gap-1.5 text-sm">
-                  <legend className="mb-1.5 font-medium text-slate-300">Plan</legend>
-                  <div className="grid grid-cols-2 gap-2">
-                    {PLANS.map((p) => (
-                      <button key={p.id} type="button" onClick={() => setPlan(p.id)} aria-pressed={plan === p.id} className={`rounded-xl border p-3 text-left transition ${plan === p.id ? 'border-indigo-300/60 bg-indigo-300/10' : 'border-white/10 bg-white/5 hover:border-white/25'}`}>
-                        <span className="block text-xs text-slate-400">{p.name}</span>
-                        <span className="block text-lg font-extrabold">{cop(p.price)}<small className="text-xs font-normal text-slate-400"> /mes</small></span>
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-              </>
-            )}
-            <label className="grid gap-1.5 text-sm">
-              <span className="font-medium text-slate-300">Correo</span>
-              <input className={inputCls} type="email" autoComplete="username" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={mode === 'login'} />
-            </label>
-            <label className="relative grid gap-1.5 text-sm">
-              <span className="font-medium text-slate-300">Contraseña</span>
-              <input className={`${inputCls} pr-24`} type={show ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder={mode === 'login' ? '••••••••' : 'Mínimo 8 caracteres'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === 'register' ? 8 : undefined} />
-              <button type="button" onClick={() => setShow((v) => !v)} className="absolute bottom-3 right-4 text-xs font-semibold text-slate-400 hover:text-slate-200">
-                {show ? 'Ocultar' : 'Mostrar'}
-              </button>
-            </label>
-
-            {mode === 'login' && (
-              <div className="-mt-1 text-right"><button type="button" onClick={() => { setRec({ step: 'email' }); setError(''); setInfo(''); setPassword(''); }} className="text-xs font-semibold hover:underline" style={{ color: ACCENT }}>¿Olvidaste tu contraseña?</button></div>
-            )}
-            {info && !error && <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-sm text-emerald-200" role="status">{info}</div>}
-            {error && <div className="rounded-xl border border-red-400/30 bg-red-500/15 p-3 text-sm text-red-200" role="alert">{error}</div>}
-
-            {mode === 'register' && (
-              <p className="text-xs leading-relaxed text-slate-400">
-                Al crear tu cuenta aceptas los <Link to="/terminos" target="_blank" className="underline hover:text-slate-200">Términos y condiciones</Link> y la <Link to="/privacidad" target="_blank" className="underline hover:text-slate-200">Política de tratamiento de datos</Link>.
-              </p>
-            )}
-            <Btn kind="accent" className="w-full !rounded-2xl py-3.5 text-base font-bold" disabled={busy}>{busy ? (mode === 'login' ? 'Entrando…' : 'Creando…') : mode === 'login' ? 'Entrar' : 'Continuar al pago'}</Btn>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-slate-400">
-            {mode === 'login' ? '¿Aún no tienes cuenta?' : '¿Ya tienes cuenta?'}{' '}
-            <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }} className="font-semibold hover:underline" style={{ color: ACCENT }}>
-              {mode === 'login' ? 'Regístrate' : 'Inicia sesión'}
-            </button>
+        {!isLogin && (
+          <p className="login-terms">
+            Al crear tu cuenta aceptas los <Link to="/terminos" target="_blank">Términos y condiciones</Link> y la <Link to="/privacidad" target="_blank">Política de tratamiento de datos</Link>.
           </p>
+        )}
+        <button className="login-submit" disabled={busy}>
+          {busy ? (isLogin ? 'Entrando…' : 'Creando…') : <>{isLogin ? 'Entrar al panel' : 'Continuar al pago'} <ArrowRight /></>}
+        </button>
+      </form>
 
-          <p className="mt-8 text-center text-xs leading-relaxed text-slate-500">
-            ¿Eres cliente? Escanea el código QR de tu mesa para pedir canciones.
-            <br />
-            <Link to="/" className="mt-2 inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-200"><Icon name="back" className="h-3.5 w-3.5" />Volver al inicio</Link>
-            <span className="mt-3 block"><Link to="/privacidad" className="hover:text-slate-300">Privacidad</Link> · <Link to="/terminos" className="hover:text-slate-300">Términos</Link></span>
-          </p>
-        </div>
-      </main>
-    </div>
+      <p className="login-register">
+        {isLogin ? '¿Aún no tienes cuenta?' : '¿Ya tienes cuenta?'}{' '}
+        <button type="button" onClick={() => { setMode(isLogin ? 'register' : 'login'); setError(''); }} className="login-link inline-flex items-center gap-1">
+          {isLogin ? <>Registra tu bar <ArrowRight className="h-3.5 w-3.5" /></> : 'Inicia sesión'}
+        </button>
+      </p>
+    </AuthShell>
   );
 }
