@@ -113,7 +113,7 @@ export default function DjSearch({ tables, mode, onAdded, toast }: Props) {
         <select
           value={tableId}
           onChange={(e) => { setTableId(e.target.value); localStorage.setItem('dj_table', e.target.value); }}
-          className="rounded-lg border border-white/10 bg-[#0b1624] px-2 py-1 text-xs normal-case text-slate-200 outline-none"
+          data-select className="rounded-lg border border-white/10 bg-[#0b1624] px-2 py-1 text-xs normal-case text-slate-200 outline-none"
           title="Mesa a nombre de la cual se registra"
         >
           {tables.length === 0 && <option value="">Sin mesas</option>}
@@ -125,10 +125,10 @@ export default function DjSearch({ tables, mode, onAdded, toast }: Props) {
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Busca una canción, un artista o pega un link de YouTube"
-        className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-white/30"
+        data-input className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-white/30"
       />
       {adding && (
-        <div className="mt-3 flex items-center gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: ACCENT + '66', background: ACCENT + '14' }} role="status">
+        <div data-accent="soft" className="mt-3 flex items-center gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: ACCENT + '66', background: ACCENT + '14' }} role="status">
           <svg className="h-5 w-5 shrink-0 animate-spin" viewBox="0 0 40 40" fill="none">
             <circle cx="20" cy="20" r="16" stroke={ACCENT + '33'} strokeWidth="5" />
             <path d="M20 4a16 16 0 0116 16" stroke={ACCENT} strokeWidth="5" strokeLinecap="round" />
@@ -146,7 +146,7 @@ export default function DjSearch({ tables, mode, onAdded, toast }: Props) {
         <div className="mt-3 flex items-center gap-2 text-xs">
           <span className="text-slate-500">Ordenar:</span>
           {([['views', '🔥 Más vistos'], ['relevance', 'Relevancia']] as const).map(([k, label]) => (
-            <button key={k} onClick={() => setSort(k)} className="rounded-full border px-3 py-1 font-medium"
+            <button key={k} data-chip={sort === k ? "on" : "off"} onClick={() => setSort(k)} className="rounded-full border px-3 py-1 font-medium"
               style={sort === k ? { background: ACCENT, borderColor: ACCENT, color: '#04202a' } : { borderColor: 'rgba(255,255,255,.15)', color: '#cbd5e1' }}>
               {label}
             </button>
