@@ -14,7 +14,7 @@ export default function ExpiryNotice({ paidUntil, now }: { paidUntil?: string | 
         <b className="block text-amber-200">Tu servicio está a punto de vencer</b>
         {text}. Completa tu pago para que no se acabe.
       </div>
-      <Link to="/renovar" className="rounded-xl px-4 py-2 font-bold text-[#0b1030] hover:brightness-110" style={{ background: ACCENT }}>Ir a pagar</Link>
+      <Link to="/renovar" data-btn="accent" className="rounded-xl px-4 py-2 font-bold text-[#0b1030] hover:brightness-110" style={{ background: ACCENT }}>Ir a pagar</Link>
       <button type="button" aria-label="Cerrar aviso" className="rounded-lg px-2 py-1 text-lg leading-none text-amber-200 hover:bg-white/10" onClick={() => { try { localStorage.setItem(DISMISS_KEY, dayKey()); } catch { /* sin almacenamiento: solo se cierra ahora */ } setClosed(true); }}>×</button>
     </div>
   );

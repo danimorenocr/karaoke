@@ -4,7 +4,7 @@ import { Thumb, useAction, useToast } from '../components/ui';
 import DjSearch from '../components/DjSearch';
 import SongProbe, { ProbeOutcome } from '../components/SongProbe';
 import SongProgress from '../components/SongProgress';
-import { ACCENT, Btn, Icon, NavItem, Shell } from '../components/kit';
+import { Btn, Icon, NavItem, Shell } from '../components/kit';
 import ExpiryNotice from '../components/ExpiryNotice';
 const STATUS_LABEL: Record<string, [string, string]> = {
   COMPLETED: ['Completada', 'text-slate-400'],
@@ -14,7 +14,7 @@ const STATUS_LABEL: Record<string, [string, string]> = {
 };
 
 const Card = ({ title, count, children, className = '' }: { title: string; count?: number; children: ReactNode; className?: string }) => (
-  <section className={`rounded-2xl border border-white/10 bg-white/[0.04] ${className}`}>
+  <section data-card className={`rounded-2xl border border-white/10 bg-white/[0.04] ${className}`}>
     <h2 className="flex items-center justify-between border-b border-white/10 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
       {title}
       {count !== undefined && <span className="rounded-full bg-white/10 px-2 py-0.5 text-slate-200">{count}</span>}
@@ -288,7 +288,7 @@ export default function Dj() {
     act('PATCH', '/dj/playback/paused', { value });
   };
 
-  if (!s) return <div className="grid min-h-screen place-items-center bg-[#05060a] text-slate-500">Cargando...</div>;
+  if (!s) return <div className="tono-skin grid min-h-screen place-items-center text-[color:var(--muted-foreground)]">Cargando…</div>;
   const session = s.session;
   // Cola vacia: cuenta regresiva (resumeSec) y, al acabar, boton para reanudar cuando lleguen canciones
   const hold = s.queueHold as { emptyAt: string; resumeSec: number; waiting: number } | null;
@@ -411,20 +411,20 @@ export default function Dj() {
   );
 
   return (
-    <Shell nav={NAV} active={tab} onNav={(id) => setTab(id as Tab)} eyebrow="Panel DJ" title={title} subtitle={subtitle} org={s.business.name} links={links}>
+    <Shell skin="tono" nav={NAV} active={tab} onNav={(id) => setTab(id as Tab)} eyebrow="Panel DJ" title={title} subtitle={subtitle} org={s.business.name} links={links}>
       {/* Reproductor oculto: prueba que YouTube deje reproducir cada cancion antes de que llegue a la TV */}
       <ExpiryNotice paidUntil={s.business.paidUntil} />
       <SongProbe items={probeItems} onResult={reportProbe} />
       {/* Estado y control de sesion */}
-      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/[0.07] pb-5">
-        <p className="text-sm text-slate-400">
+      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-[color:var(--border)] pb-5">
+        <p className="flex flex-wrap items-center gap-2 text-sm">
           {[
             online ? null : <b key="o" className="font-medium text-red-300">Sin conexión</b>,
             <span key="t" className={tvConnected ? '' : 'text-amber-300'}>{tvConnected ? 'TV conectada' : 'TV desconectada'}</span>,
             session ? <span key="s">{session.requestsOpen ? 'Solicitudes abiertas' : 'Solicitudes bloqueadas'}</span> : null,
             <span key="a">{s.business.autoApprove ? 'Aprobación automática' : 'Aprobación manual'}</span>,
             s.business.autoDjMode === 'AUTO' ? <span key="dj">Auto-DJ (música normal)</span> : null,
-          ].filter(Boolean).flatMap((x, i) => (i ? [<span key={`d${i}`} className="mx-2 text-slate-600">·</span>, x] : [x]))}
+          ].filter(Boolean).map((x: any) => <span key={x.key} data-chip-status={x.key === 't' && !tvConnected ? 'warn' : x.key === 't' ? 'ok' : x.key === 'o' ? 'bad' : undefined} className="dj-chip">{x}</span>)}
         </p>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {session ? (
@@ -451,7 +451,7 @@ export default function Dj() {
       </div>
 
       {tvDown && (
-        <div className="mb-6 rounded-2xl border border-red-400/30 bg-red-500/20 px-5 py-3 text-center text-sm font-semibold text-red-100" role="alert">
+        <div className="dj-alert mb-6 rounded-2xl px-5 py-3 text-center text-sm font-semibold" role="alert">
           <Icon name="warn" className="mr-2 inline h-5 w-5 align-[-.2em]" />La pantalla de TV se desconectó. Revisa el internet o el navegador de la TV; al volver se reconecta sola
           (si recargaron la página, hay que pulsar “Iniciar karaoke” otra vez).
         </div>
@@ -464,18 +464,18 @@ export default function Dj() {
 
       {!session ? (
         <div className="mx-auto max-w-md py-16 text-center">
-          <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-2xl" style={{ background: ACCENT + '22', color: ACCENT }}><Icon name="mic" className="h-8 w-8" /></div>
-          <h2 className="text-2xl font-bold">La sesión está cerrada</h2>
-          <p className="mt-2 text-slate-400">Inicia la sesión para que los clientes puedan pedir canciones. Después abre la pantalla TV del bar y pulsa “Iniciar karaoke”.</p>
+          <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-2xl" style={{ background: 'color-mix(in oklab, var(--neon) 15%, transparent)', color: 'var(--neon)' }}><Icon name="mic" className="h-8 w-8" /></div>
+          <h2 className="text-2xl font-bold">La sesión está cerrada<span style={{ color: 'var(--neon)' }}>.</span></h2>
+          <p className="mt-2 text-[color:var(--muted-foreground)]">Inicia la sesión para que los clientes puedan pedir canciones. Después abre la pantalla TV del bar y pulsa “Iniciar karaoke”.</p>
           <Btn kind="accent" className="mt-6 px-6 py-3 text-base" onClick={() => act('POST', '/dj/session/start')}>Iniciar sesión de karaoke</Btn>
         </div>
       ) : (
         <>
           {tab === 'live' && (
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <div className="space-y-6">
-                <section className="overflow-hidden rounded-3xl border border-white/10" style={{ background: `radial-gradient(80% 120% at 100% 0%, ${ACCENT}2a, transparent 70%), rgba(255,255,255,.03)` }}>
-                  <div className="flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-wider" style={{ color: ACCENT }}>
+                <section className="dj-now overflow-hidden rounded-3xl border">
+                  <div className="dj-now-label flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-wider">
                     <span>Sonando ahora</span>
                     {session.paused && <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-amber-300">En pausa</span>}
                   </div>
@@ -484,13 +484,13 @@ export default function Dj() {
                     <div className="flex flex-wrap items-center gap-5 px-5 pb-5">
                       <Thumb src={s.current.thumbnail} className="h-24 w-40 !rounded-xl" />
                       <div className="min-w-0 flex-1 basis-60">
-                        <div className="line-clamp-2 text-xl font-bold leading-tight">{s.current.title}</div>
+                        <div className="dj-now-title line-clamp-2 text-xl font-bold leading-tight">{s.current.title}</div>
                         <div className="mt-1 text-sm text-slate-300">
                           {s.current.tableName} {s.current.durationSec ? `· ${fmtDuration(s.current.durationSec)}` : ''}
                         </div>
                         {s.queue[0] && <div className="mt-2 truncate text-xs text-slate-400">Sigue: {s.queue[0].title} · {s.queue[0].tableName}</div>}
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Btn onClick={togglePause}><span className="inline-flex items-center gap-2"><Icon name={session.paused ? 'play' : 'pause'} className="h-4 w-4" />{session.paused ? 'Reanudar' : 'Pausar'}</span></Btn>
                         <Btn onClick={reloadSong}><span className="inline-flex items-center gap-2"><Icon name="reload" className="h-4 w-4" />Recargar</span></Btn>
                         <Btn kind="danger" onClick={() => act('POST', '/dj/playback/skip')}><span className="inline-flex items-center gap-2"><Icon name="skip" className="h-4 w-4" />Saltar</span></Btn>
@@ -540,7 +540,7 @@ export default function Dj() {
                         return (
                           <button key={g} onClick={() => act('PATCH', '/dj/autodj', { genres: next })}
                             className="rounded-full border px-3 py-1.5 text-sm font-medium"
-                            style={on ? { background: ACCENT, borderColor: ACCENT, color: '#04202a' } : { borderColor: 'rgba(255,255,255,.15)', color: '#cbd5e1' }}>
+                            style={on ? { background: 'var(--neon)', borderColor: 'var(--neon)', color: 'var(--neon-foreground)' } : { borderColor: 'rgba(255,255,255,.15)', color: '#cbd5e1' }}>
                             {g}
                           </button>
                         );
@@ -601,7 +601,7 @@ export default function Dj() {
                           style={{
                             transform: gd ? `translateY(${gd.offset}px)` : gshift ? `translateY(${gshift}px)` : undefined,
                             transition: gd ? undefined : 'transform 150ms ease',
-                            backgroundColor: gd ? '#0d1117' : undefined,
+                            backgroundColor: gd ? 'var(--card)' : undefined,
                           }}>
                           <div className="flex items-center justify-between px-1 text-xs font-semibold uppercase tracking-wide text-slate-300">
                             <span className="flex items-center gap-1">
@@ -623,19 +623,19 @@ export default function Dj() {
                             }
                             return (
                             <div key={r.id} data-qrow
-                              className={`flex items-center gap-3 rounded-xl border bg-white/[0.04] p-2.5 ${d ? 'relative z-10 select-none border-white/25 shadow-xl shadow-black/50' : 'border-white/10'}`}
+                              className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-white/[0.04] p-2.5 ${d ? 'relative z-10 select-none border-white/25 shadow-xl shadow-black/50' : 'border-white/10'}`}
                               style={{
                                 transform: d ? `translateY(${d.offset}px)` : shift ? `translateY(${shift}px)` : undefined,
                                 transition: d ? undefined : 'transform 150ms ease',
-                                backgroundColor: d ? '#0d1117' : undefined,
+                                backgroundColor: d ? 'var(--card)' : undefined,
                               }}>
                               <span title="Arrastra para reordenar" onPointerDown={(e) => onDragStart(e, i)}
                                 className="-ml-1 grid h-9 w-6 shrink-0 cursor-grab touch-none place-items-center text-slate-500 hover:text-slate-300 active:cursor-grabbing">
                                 <Icon name="grip" className="h-4 w-4" />
                               </span>
                               <div className="w-6 text-center text-sm font-bold text-slate-500">{d ? d.to + 1 : i + 1}</div>
-                              <Thumb src={r.thumbnail} className="h-11 w-[4.5rem] !rounded-lg" />
-                              <div className="min-w-0 flex-1">
+                              <Thumb src={r.thumbnail} className="h-11 w-[4.5rem] !rounded-lg max-sm:hidden" />
+                              <div className="min-w-[9rem] flex-1">
                                 <div className="truncate text-sm font-medium">{r.title}</div>
                                 {r.needsProbe && <div className="text-xs text-amber-300">Comprobando…</div>}
                                 {r.downloading && <div className="text-xs font-semibold text-sky-300">Descargando en el bar… sonará cuando termine</div>}
@@ -643,16 +643,16 @@ export default function Dj() {
                                 {r.willFail && !r.downloading && <div className="text-xs font-semibold text-red-300">Va a fallar · YouTube la bloquea{altBtn(r)}</div>}
                                 {altBlock(r)}
                               </div>
-                              <div className="flex gap-1">
+                              <div className="ml-auto flex gap-1">
                                 <select
                                   title="Cambiar la mesa que pidió esta canción"
                                   value=""
                                   onChange={(e) => e.target.value && act('PATCH', `/dj/requests/${r.id}/table`, { tableId: e.target.value })}
                                   className="h-8 max-w-[7.5rem] rounded-lg border-0 bg-white/10 px-2 text-xs font-semibold text-slate-200 hover:bg-white/15"
                                 >
-                                  <option value="" className="bg-[#0b1624]">Cambiar mesa</option>
+                                  <option value="" className="bg-[#1a1424]">Cambiar mesa</option>
                                   {s.tables.filter((t: any) => t.id !== r.tableId).map((t: any) => (
-                                    <option key={t.id} value={t.id} className="bg-[#0b1624]">{t.name}</option>
+                                    <option key={t.id} value={t.id} className="bg-[#1a1424]">{t.name}</option>
                                   ))}
                                 </select>
                                 <button title="Quitar de la cola" onClick={() => act('PATCH', `/dj/requests/${r.id}/reject`, {})} className="grid h-8 w-8 place-items-center rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25"><Icon name="x" className="h-4 w-4" /></button>
@@ -694,10 +694,10 @@ export default function Dj() {
       )}
       {working && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 backdrop-blur-[2px]" role="status" aria-live="polite">
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#0b1624] px-5 py-4 shadow-2xl">
+          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[color:var(--card)] px-5 py-4 shadow-2xl">
             <svg className="h-6 w-6 animate-spin" viewBox="0 0 40 40" fill="none">
-              <circle cx="20" cy="20" r="16" stroke={ACCENT + '33'} strokeWidth="5" />
-              <path d="M20 4a16 16 0 0116 16" stroke={ACCENT} strokeWidth="5" strokeLinecap="round" />
+              <circle cx="20" cy="20" r="16" stroke="color-mix(in oklab, var(--neon) 20%, transparent)" strokeWidth="5" />
+              <path d="M20 4a16 16 0 0116 16" stroke="var(--neon)" strokeWidth="5" strokeLinecap="round" />
             </svg>
             <span className="text-sm font-medium text-slate-100">{working}</span>
           </div>

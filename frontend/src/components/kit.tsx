@@ -65,12 +65,16 @@ export interface NavItem { id: string; label: string; icon: IconName }
 
 /** Pagina del panel: barra lateral + barra superior + cabecera con titulo. */
 export function Shell({
-  nav, active, onNav, eyebrow, title, subtitle, org, links = [], children,
+  nav, active, onNav, eyebrow, title, subtitle, org, links = [], children, skin,
 }: {
   nav: NavItem[]; active: string; onNav: (id: string) => void;
   eyebrow: string; title: string; subtitle: string;
   org: string; links?: [string, string, IconName][]; children: ReactNode;
+  /** 'tono': estilo neón de la landing (solo cambia lo visual). */
+  skin?: 'tono';
 }) {
+  const tono = skin === 'tono';
+  const acc = tono ? 'var(--neon)' : ACCENT;
   const user = auth.user();
   const [menu, setMenu] = useState(false);
   // Barra lateral plegable (escritorio); se recuerda la eleccion
@@ -80,11 +84,13 @@ export function Shell({
   const logout = () => { auth.clear(); location.href = '/login'; };
 
   return (
-    <div className="min-h-screen bg-[#05060a] text-slate-100" style={{ fontFamily: "'Nunito', system-ui, sans-serif" }}>
+    <div className={tono ? 'tono-skin dj-skin min-h-screen' : 'min-h-screen bg-[#05060a] text-slate-100'} style={tono ? undefined : { fontFamily: "'Nunito', system-ui, sans-serif" }}>
       {/* Barra lateral (escritorio) */}
-      <aside className={`fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-white/[0.07] bg-[#08090e] ${open ? 'lg:flex' : ''}`}>
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-white/[0.07] ${tono ? 'dj-aside' : 'bg-[#08090e]'} ${open ? 'lg:flex' : ''}`}>
         <div className="relative px-5 pb-6 pt-7">
-          <Brand />
+          {tono ? (
+            <Link to="/" className="dj-wordmark" aria-label="TONO">TONO<span>.</span></Link>
+          ) : <Brand />}
           <button onClick={toggle} className="absolute right-2 top-2 rounded-lg p-1.5 text-slate-500 transition hover:bg-white/5 hover:text-slate-200" aria-label="Cerrar barra lateral" title="Cerrar barra lateral"><Icon name="left" className="h-4 w-4" /></button>
         </div>
         <nav className="flex flex-col gap-1 px-3">
@@ -94,8 +100,8 @@ export function Shell({
               onClick={() => onNav(n.id)}
               className={`relative flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition ${active === n.id ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'}`}
             >
-              {active === n.id && <span className="absolute -left-3 bottom-2 top-2 w-1 rounded-r-full" style={{ background: ACCENT }} />}
-              <span style={active === n.id ? { color: ACCENT } : undefined}><Icon name={n.icon} /></span>
+              {active === n.id && <span className="absolute -left-3 bottom-2 top-2 w-1 rounded-r-full" style={{ background: acc }} />}
+              <span style={active === n.id ? { color: acc } : undefined}><Icon name={n.icon} /></span>
               {n.label}
             </button>
           ))}
@@ -113,7 +119,7 @@ export function Shell({
 
       <div className={open ? 'lg:pl-56' : ''}>
         {/* Barra superior */}
-        <header className="sticky top-0 z-20 flex items-center gap-3 bg-[#05060a]/90 px-4 py-3.5 backdrop-blur sm:px-8">
+        <header className={`sticky top-0 z-20 flex items-center gap-3 ${tono ? 'dj-topbar' : 'bg-[#05060a]/90'} px-4 py-3.5 backdrop-blur sm:px-8`}>
           {!open && (
             <button onClick={toggle} className="hidden rounded-xl p-2.5 text-slate-300 transition hover:bg-white/5 hover:text-white lg:block" aria-label="Abrir barra lateral" title="Abrir barra lateral"><Icon name="menu" /></button>
           )}
@@ -123,7 +129,7 @@ export function Shell({
           </div>
           <div className="relative ml-auto flex items-center gap-4">
             <button onClick={() => setMenu((v) => !v)} className="flex items-center gap-3 rounded-2xl px-2 py-1 transition hover:bg-white/5" aria-haspopup="menu" aria-expanded={menu}>
-              <span className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-sm font-bold">{initials}</span>
+              <span className={`grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${tono ? 'dj-avatar' : 'bg-white/10'}`}>{initials}</span>
               <span className="hidden text-sm font-medium sm:block">{user?.name}</span>
               <Icon name="down" className="h-4 w-4 text-slate-400" />
             </button>
@@ -143,20 +149,20 @@ export function Shell({
         <nav className="flex gap-1 overflow-x-auto border-b border-white/[0.07] px-3 py-2 lg:hidden">
           {nav.map((n) => (
             <button key={n.id} onClick={() => onNav(n.id)} className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium ${active === n.id ? 'bg-white/10 text-white' : 'text-slate-400'}`}>
-              <span style={active === n.id ? { color: ACCENT } : undefined}><Icon name={n.icon} className="h-4 w-4" /></span>{n.label}
+              <span style={active === n.id ? { color: acc } : undefined}><Icon name={n.icon} className="h-4 w-4" /></span>{n.label}
             </button>
           ))}
         </nav>
 
         {/* Cabecera */}
-        <section className="relative overflow-hidden" style={{ background: `radial-gradient(50% 140% at 90% 0%, ${ACCENT}14, transparent 70%)` }}>
+        <section className="relative overflow-hidden" style={{ background: tono ? 'radial-gradient(50% 140% at 90% 0%, color-mix(in oklab, var(--hot) 18%, transparent), transparent 70%)' : `radial-gradient(50% 140% at 90% 0%, ${ACCENT}14, transparent 70%)` }}>
           <div className="relative z-10 px-5 pb-4 pt-9 sm:px-8 sm:pt-11">
-            <div className="text-xs font-bold uppercase tracking-[.25em]" style={{ color: ACCENT }}>{eyebrow}</div>
-            <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl" style={{ color: '#f5ecdc' }}>{title}</h1>
-            <p className="mt-2 max-w-xl text-[15px] text-slate-300">{subtitle}</p>
+            <div className="text-xs font-bold uppercase tracking-[.25em]" style={{ color: tono ? 'var(--hot)' : ACCENT }}>{eyebrow}</div>
+            <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl" style={{ color: tono ? 'var(--foreground)' : '#f5ecdc' }}>{title}{tono && <span style={{ color: 'var(--neon)' }}>.</span>}</h1>
+            <p className={`mt-2 max-w-xl text-[15px] ${tono ? 'text-[color:var(--muted-foreground)]' : 'text-slate-300'}`}>{subtitle}</p>
           </div>
           <p className="pointer-events-none absolute right-8 top-1/2 hidden -translate-y-1/2 -rotate-6 text-right text-3xl leading-tight text-slate-200 xl:block" style={{ fontFamily: "'Caveat', cursive" }}>
-            Tu karaoke,<br />tu estilo <span style={{ color: ACCENT }}><Icon name="heart" className="inline h-7 w-7 align-[-.1em]" /></span>
+            Tu karaoke,<br />tu estilo <span style={{ color: tono ? 'var(--hot)' : ACCENT }}><Icon name="heart" className="inline h-7 w-7 align-[-.1em]" /></span>
           </p>
         </section>
 
@@ -188,7 +194,7 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
 
 export function Card({ title, right, children, className = '' }: { title?: string; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-white/10 bg-white/[0.04] ${className}`}>
+    <section data-card className={`rounded-2xl border border-white/10 bg-white/[0.04] ${className}`}>
       {title && (
         <h2 className="flex items-center justify-between border-b border-white/10 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
           {title}
@@ -210,6 +216,7 @@ export function Btn({ kind = 'ghost', className = '', ...p }: ButtonHTMLAttribut
   return (
     <button
       {...p}
+      data-btn={kind}
       style={kind === 'accent' ? { background: ACCENT } : undefined}
       className={`rounded-xl px-4 py-2 text-sm font-semibold transition active:scale-[.98] disabled:opacity-30 ${styles} ${className}`}
     />

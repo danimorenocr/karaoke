@@ -21,7 +21,7 @@ export default function SongProgress({ positionSec, durationSec, paused, fetched
   return (
     <div className="px-5 pb-5" role="progressbar" aria-label="Progreso de la canción" aria-valuemin={0} aria-valuemax={dur} aria-valuenow={Math.floor(pos)}>
       <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
-        <div className="h-full rounded-full transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%`, background: ACCENT }} />
+        <div data-accent="bar" className="h-full rounded-full transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%`, background: ACCENT }} />
       </div>
       <div className="mt-1.5 flex justify-between text-xs tabular-nums text-slate-400">
         <span>{fmtDuration(Math.floor(pos)) || '0:00'}</span>
