@@ -1,8 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import './index.css';
 import { Protected } from './components/ui';
+import { auth } from './lib/api';
 import Home from './pages/Home';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
@@ -14,11 +15,20 @@ import SuperAdmin from './pages/SuperAdmin';
 import Renovar from './pages/Renovar';
 import { Privacy, Terms } from './pages/Legal';
 
+// En app.tonokaraoke.com la raiz abre directo en el login cuando no hay sesion.
+// Con sesion muestra el menu normal (Home); en cualquier otro dominio la raiz no cambia.
+function HomeGate() {
+  if (window.location.hostname.startsWith('app.') && !auth.token()) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Home />;
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<HomeGate />} />
         <Route path="/karaoke" element={<Landing />} />
         <Route path="/bares" element={<Landing />} />
         <Route path="/login" element={<Login />} />
