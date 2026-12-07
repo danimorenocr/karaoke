@@ -139,7 +139,9 @@ class AdminService {
   async setBusinessStatus(id: string, active: boolean) {
     // Al reactivar a mano un negocio vencido se quita el vencimiento (si no, se suspenderia de nuevo)
     if (active) await this.prisma.business.updateMany({ where: { id, paidUntil: { lt: new Date() } }, data: { paidUntil: null } });
-    return this.prisma.business.update({ where: { id }, data: { status: active ? 'ACTIVE' : 'SUSPENDED' } });
+    const b = await this.prisma.business.update({ where: { id }, data: { status: active ? 'ACTIVE' : 'SUSPENDED' } });
+    if (!active) this.rt.suspended(id);
+    return b;
   }
 
   /** Registra un pago: activa el establecimiento y le da `days` dias mas (se suman a lo que le quede). 0 = sin vencimiento. */

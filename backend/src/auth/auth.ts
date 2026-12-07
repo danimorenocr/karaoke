@@ -20,6 +20,12 @@ export interface AuthUser {
 }
 
 export const Roles = (...roles: Role[]) => SetMetadata('roles', roles);
+/** Rutas que un establecimiento suspendido si puede usar (las de la pantalla de pago). */
+export const AllowSuspended = () => SetMetadata('allowSuspended', true);
+export const SUSPENDED_MSG = 'Establecimiento suspendido';
+/** El establecimiento no puede operar: suspendido o con la suscripcion vencida. */
+export const isSuspended = (b?: { status: string; paidUntil: Date | null } | null) =>
+  !!b && (b.status !== 'ACTIVE' || (!!b.paidUntil && b.paidUntil < new Date()));
 /** Contenido del JWT: id del usuario y version de sesion (ver User.tokenVersion). */
 export const sessionPayload = (u: { id: string; tokenVersion: number }) => ({ sub: u.id, v: u.tokenVersion });
 export const CurrentUser = createParamDecorator(
@@ -40,7 +46,9 @@ export class AuthGuard implements CanActivate {
     const header: string = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token) throw new UnauthorizedException('Falta el token');
-    const user = await this.verify(token);
+    const allowSuspended =
+      this.reflector.get<boolean>('allowSuspended', ctx.getHandler()) ?? this.reflector.get<boolean>('allowSuspended', ctx.getClass());
+    const user = await this.verify(token, !!allowSuspended);
     req.user = user;
     const roles =
       this.reflector.get<Role[]>('roles', ctx.getHandler()) ?? this.reflector.get<Role[]>('roles', ctx.getClass());
@@ -48,7 +56,7 @@ export class AuthGuard implements CanActivate {
     return true;
   }
 
-  async verify(token: string): Promise<AuthUser> {
+  async verify(token: string, allowSuspended = false): Promise<AuthUser> {
     let payload: { sub: string; v?: number };
     try {
       payload = await this.jwt.verifyAsync(token);
@@ -62,7 +70,7 @@ export class AuthGuard implements CanActivate {
     if (!u || !u.active) throw new UnauthorizedException('Usuario inactivo');
     // Sesion emitida antes del ultimo cambio de contrasena: ya no vale (los tokens viejos sin "v" cuentan como 0)
     if ((payload.v ?? 0) !== u.tokenVersion) throw new UnauthorizedException('Tu sesion se cerro. Inicia sesion de nuevo');
-    if (u.business && (u.business.status !== 'ACTIVE' || (u.business.paidUntil && u.business.paidUntil < new Date()))) throw new ForbiddenException('Establecimiento suspendido');
+    if (!allowSuspended && isSuspended(u.business)) throw new ForbiddenException(SUSPENDED_MSG);
     return { id: u.id, role: u.role, businessId: u.businessId, name: u.name };
   }
 }

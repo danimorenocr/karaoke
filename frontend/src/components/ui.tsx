@@ -1,10 +1,13 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { auth, SessionUser } from '../lib/api';
 
 export function Protected({ roles, children }: { roles: SessionUser['role'][]; children: ReactNode }) {
   const user = auth.user();
+  const { pathname } = useLocation();
   if (!auth.token() || !user) return <Navigate to="/login" replace />;
+  // Cuenta suspendida: no sale de la pantalla de pago hasta que se confirme el pago
+  if (user.suspended && pathname !== '/renovar') return <Navigate to="/renovar" replace />;
   if (!roles.includes(user.role)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }

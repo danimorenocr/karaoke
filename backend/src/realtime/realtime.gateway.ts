@@ -193,6 +193,10 @@ export class RealtimeService {
     this.gw.emit(businessId, event);
     this.gw.emit(businessId, 'queue.updated');
   }
+  /** El establecimiento quedo suspendido: el panel del DJ, la TV y el admin pasan a la pantalla de pago al instante. */
+  suspended(businessId: string) {
+    this.gw.emit(businessId, 'account.suspended');
+  }
   tvCount(businessId: string) {
     return this.gw.tvCount(businessId);
   }

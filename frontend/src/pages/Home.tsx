@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { auth } from '../lib/api';
 import { ACCENT, Btn, Icon, IconName } from '../components/kit';
 import Landing from './Landing';
@@ -15,6 +15,7 @@ const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: 'Super administrador',
 export default function Home() {
   const user = auth.user();
   if (!user || !auth.token()) return <Landing />;
+  if (user.suspended) return <Navigate to="/renovar" replace />;
   const items = user ? LINKS.filter((l) => l.roles.includes(user.role)) : [];
 
   return (

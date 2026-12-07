@@ -5,10 +5,11 @@ import { Throttle } from '@nestjs/throttler';
 import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuthGuard, AuthUser, CurrentUser, sessionPayload } from './auth';
+import { AllowSuspended, AuthGuard, AuthUser, CurrentUser, isSuspended, sessionPayload } from './auth';
 import { Mailer } from './mailer';
 import { SiteService } from '../stats/site.service';
 import { getPaymentInfo } from '../payments/payment-settings';
+import { RealtimeService } from '../realtime/realtime.gateway';
 import { assertStrongPassword, hashPassword, PASSWORD_MAX, PASSWORD_MIN } from './password';
 
 class LoginDto {
@@ -97,9 +98,9 @@ class AuthController {
     if (user.business?.status === 'PAYMENT_REVIEW') throw new ForbiddenException('PAGO_REVISION');
     if (user.business?.status === 'ACTIVE' && user.business.paidUntil && user.business.paidUntil < new Date()) {
       await this.prisma.business.update({ where: { id: user.business.id }, data: { status: 'SUSPENDED' } });
-      throw new UnauthorizedException('Tu suscripcion vencio. Escribenos por WhatsApp para renovarla');
     }
-    if (user.business && user.business.status !== 'ACTIVE') throw new UnauthorizedException('Establecimiento suspendido');
+    // Suspendido o vencido: entra igual, pero el frontend lo deja solo en la pantalla de pago
+    // (el AuthGuard rechaza todo lo demas hasta que se confirme el pago)
     const token = await this.jwt.signAsync(sessionPayload(user));
     return {
       token,
@@ -109,6 +110,7 @@ class AuthController {
         role: user.role,
         businessId: user.businessId,
         businessName: user.business?.name ?? null,
+        suspended: isSuspended(user.business),
       },
     };
   }
@@ -291,6 +293,7 @@ class AuthController {
   /** Plan del establecimiento del usuario y lo que cuesta (para mostrar cuánto debe pagar). */
   @Get('my-plan')
   @UseGuards(AuthGuard)
+  @AllowSuspended()
   async myPlan(@CurrentUser() user: AuthUser) {
     if (!user.businessId) return null;
     const b = await this.prisma.business.findUnique({ where: { id: user.businessId }, select: { plan: true } });
@@ -304,14 +307,33 @@ class AuthController {
   me(@CurrentUser() user: AuthUser) {
     return user;
   }
+
+  /** Estado del servicio para la pantalla de pago: cuando el pago se confirma, deja salir de ella. */
+  @Get('status')
+  @UseGuards(AuthGuard)
+  @AllowSuspended()
+  async status(@CurrentUser() user: AuthUser) {
+    if (!user.businessId) return { suspended: false };
+    const b = await this.prisma.business.findUnique({ where: { id: user.businessId }, select: { status: true, paidUntil: true } });
+    return { suspended: isSuspended(b) };
+  }
 }
 
 /** Suspende los establecimientos cuya suscripcion ya vencio. */
 @Injectable()
 class SubscriptionSweeper implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
-  constructor(private prisma: PrismaService) {}
-  private sweep = () => this.prisma.business.updateMany({ where: { status: 'ACTIVE', paidUntil: { lt: new Date() } }, data: { status: 'SUSPENDED' } }).catch(() => undefined);
+  constructor(private prisma: PrismaService, private rt: RealtimeService) {}
+  private sweep = async () => {
+    try {
+      const expired = await this.prisma.business.findMany({ where: { status: 'ACTIVE', paidUntil: { lt: new Date() } }, select: { id: true } });
+      if (!expired.length) return;
+      const ids = expired.map((b) => b.id);
+      await this.prisma.business.updateMany({ where: { id: { in: ids }, status: 'ACTIVE' }, data: { status: 'SUSPENDED' } });
+      // Las pantallas abiertas (DJ, TV, admin) se van a la pantalla de pago sin esperar a la siguiente consulta
+      ids.forEach((id) => this.rt.suspended(id));
+    } catch { /* se reintenta en el siguiente barrido */ }
+  };
   onModuleInit() { this.sweep(); this.timer = setInterval(this.sweep, 60_000); }
   onModuleDestroy() { clearInterval(this.timer); }
 }

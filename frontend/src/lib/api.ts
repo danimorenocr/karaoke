@@ -8,6 +8,8 @@ export interface SessionUser {
   role: 'SUPER_ADMIN' | 'ADMIN' | 'DJ';
   businessId: string | null;
   businessName: string | null;
+  /** Establecimiento suspendido o vencido: solo puede estar en la pantalla de pago (/renovar). */
+  suspended?: boolean;
 }
 
 const TOKEN_KEY = 'karaoke_token';
@@ -25,6 +27,11 @@ export const auth = {
   save(token: string, user: SessionUser) {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user));
+  },
+  /** Marca (o desmarca) la sesion como suspendida sin tocar el token. */
+  setSuspended(suspended: boolean) {
+    const u = auth.user();
+    if (u) localStorage.setItem(USER_KEY, JSON.stringify({ ...u, suspended }));
   },
   clear() {
     localStorage.removeItem(TOKEN_KEY);
@@ -51,6 +58,11 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
       auth.clear();
       if (location.pathname !== '/login') location.href = '/login';
     }
+    // Se suspendio con la sesion abierta (vencio o lo suspendio el super admin): a la pantalla de pago
+    if (res.status === 403 && useAuth && data?.message === 'Establecimiento suspendido' && auth.token()) {
+      auth.setSuspended(true);
+      if (location.pathname !== '/renovar') location.href = '/renovar';
+    }
     const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message;
     throw new ApiError(res.status, msg ?? `Error ${res.status}`);
   }
@@ -76,6 +88,13 @@ export function connectSocket(
   ['queue.updated', 'playback.paused', 'playback.resumed', 'playback.reload', 'tv.status', 'tv.replaced', 'download.progress'].forEach((e) =>
     socket.on(e, (p) => onEvent(e, p)),
   );
+  // Sesion del personal (DJ, TV, admin): si el establecimiento se suspende, a la pantalla de pago (las mesas no)
+  if (!opts.tableToken) {
+    socket.on('account.suspended', () => {
+      auth.setSuspended(true);
+      if (location.pathname !== '/renovar') location.href = '/renovar';
+    });
+  }
   socket.on('connect', () => onEvent('connect'));
   socket.on('disconnect', () => onEvent('disconnect'));
   const off = () => {

@@ -91,7 +91,7 @@ export default function Login() {
 
   // Si ya hay sesion iniciada, va directo a su panel
   const current = auth.user();
-  if (auth.token() && current) return <Navigate to={homeFor(current.role)} replace />;
+  if (auth.token() && current) return <Navigate to={current.suspended ? '/renovar' : homeFor(current.role)} replace />;
 
   /** Prueba gratis: envia el codigo al correo. Devuelve true si salio. */
   async function sendVerification() {
@@ -122,7 +122,7 @@ export default function Login() {
         : await api('POST', '/auth/register', { businessName: bizName.trim(), name: name.trim(), email: email.trim(), password, phone: phone.trim(), plan, venueType: venue, visitorId: visitorId(), ...(trial ? { trial: true, code: verifyCode.trim() } : {}) }, false);
       if (r.pendingPayment) { setPay({ biz: r.businessName, plan: r.plan }); return; }
       auth.save(r.token, r.user);
-      nav(homeFor(r.user.role), { replace: true });
+      nav(r.user.suspended ? '/renovar' : homeFor(r.user.role), { replace: true });
     } catch (e: any) {
       if (e.message === 'PAGO_REVISION') { setPay({ biz: bizName.trim() || 'tu establecimiento', plan, review: true }); return; }
       if (e.message === 'PAGO_PENDIENTE') { setPay({ biz: bizName.trim() || 'tu establecimiento', plan }); return; }
@@ -168,7 +168,7 @@ export default function Login() {
   async function tryEnter(): Promise<boolean> {
     try {
       const r = await api('POST', '/auth/login', { email: email.trim(), password }, false);
-      if (r.token) { auth.save(r.token, r.user); nav(homeFor(r.user.role), { replace: true }); return true; }
+      if (r.token) { auth.save(r.token, r.user); nav(r.user.suspended ? '/renovar' : homeFor(r.user.role), { replace: true }); return true; }
     } catch { /* sigue pendiente o sin conexion */ }
     return false;
   }
