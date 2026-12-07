@@ -17,7 +17,13 @@ let cache: Plan[] | null = null;
 export function usePlans(): Plan[] {
   const [plans, setPlans] = useState<Plan[]>(cache ?? DEFAULT_PLANS);
   useEffect(() => {
-    api<Plan[]>('GET', '/auth/plans', undefined, false).then((p) => { if (p.length) { cache = p; setPlans(p); } }).catch(() => {});
+    // Si el servidor esta despertando la primera peticion falla: se reintenta (si no, quedaria la lista de respaldo)
+    let live = true, tries = 0, timer: ReturnType<typeof setTimeout>;
+    const load = () => api<Plan[]>('GET', '/auth/plans', undefined, false)
+      .then((p) => { if (live && p.length) { cache = p; setPlans(p); } })
+      .catch(() => { if (live && ++tries < 6) timer = setTimeout(load, 3000 * tries); });
+    load();
+    return () => { live = false; clearTimeout(timer); };
   }, []);
   return plans;
 }

@@ -184,7 +184,10 @@ class AuthController {
     const key = phoneKey(phone);
     if (key.length < 7) throw new BadRequestException('Numero de WhatsApp invalido');
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Ese correo ya esta registrado');
-    if (!(await this.prisma.plan.findFirst({ where: { id: dto.plan, active: true } }))) throw new BadRequestException('Plan no disponible');
+    // Si el plan elegido ya no esta disponible (p. ej. la pagina cargo la lista de respaldo), se usa el primero visible
+    const chosen = await this.prisma.plan.findFirst({ where: { id: dto.plan, active: true }, select: { id: true } });
+    const planId = chosen?.id ?? (await this.prisma.plan.findFirst({ where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], select: { id: true } }))?.id;
+    if (!planId) throw new BadRequestException('No hay planes disponibles en este momento. Escríbenos por WhatsApp.');
     if (dto.trial) this.checkVerifyCode(email, dto.code);
     // Una sola prueba gratis por WhatsApp: se compara solo por digitos (el formato con +57, espacios o guiones no cuenta)
     if (dto.trial) {
@@ -198,10 +201,10 @@ class AuthController {
         name: dto.businessName.trim(),
         slug: `${slugify(dto.businessName)}-${randomBytes(2).toString('hex')}`,
         phone,
-        plan: dto.plan,
+        plan: planId,
         ...(dto.venueType === 'BAR' ? { tvInterludeSec: 0 } : {}),
         status: dto.trial ? 'ACTIVE' : 'PENDING_PAYMENT',
-        ...(paidUntil ? { paidUntil, payments: { create: { plan: dto.plan, amount: 0, days: TRIAL_DAYS, paidUntil } } } : {}),
+        ...(paidUntil ? { paidUntil, payments: { create: { plan: planId, amount: 0, days: TRIAL_DAYS, paidUntil } } } : {}),
         users: { create: { name: dto.name.trim(), email, passwordHash: await hashPassword(dto.password), role: 'ADMIN' } },
       },
       include: { users: true },

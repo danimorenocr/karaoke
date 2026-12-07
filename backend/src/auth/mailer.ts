@@ -31,11 +31,15 @@ export class Mailer {
 
   get configured() { return !!(this.brevoKey || this.resendKey || this.tx); }
 
-  /** "TONO <a@b.com>" -> { name: 'TONO', email: 'a@b.com' } */
+  /**
+   * Remitente a partir de MAIL_FROM, escrito como sea: "TONO <a@b.com>", "TONO a@b.com", "a@b.com" o con comillas.
+   * Devuelve { raw: 'TONO <a@b.com>', name: 'TONO', email: 'a@b.com' }.
+   */
   private from() {
-    const raw = process.env.MAIL_FROM?.trim() || (process.env.SMTP_USER ? `TONO <${process.env.SMTP_USER}>` : '');
-    const m = raw.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
-    return { raw, name: (m?.[1] || 'TONO').replace(/^"|"$/g, ''), email: (m?.[2] ?? raw).trim() };
+    const value = (process.env.MAIL_FROM?.trim() || process.env.SMTP_USER?.trim() || '').replace(/^["']|["']$/g, '');
+    const email = value.match(/[^\s<>"']+@[^\s<>"']+\.[^\s<>"']+/)?.[0] ?? '';
+    const name = value.replace(email, '').replace(/[<>"']/g, '').trim() || 'TONO';
+    return { raw: email ? `${name} <${email}>` : '', name, email };
   }
 
   private async post(url: string, headers: Record<string, string>, body: unknown) {
@@ -51,6 +55,10 @@ export class Mailer {
       return;
     }
     const f = this.from();
+    if ((this.brevoKey || this.resendKey) && !/^[^\s@]+@[^\s@]+$/.test(f.email)) {
+      this.log.error('Falta MAIL_FROM (ej. "TONO <tucorreo@gmail.com>"): con Brevo debe ser un remitente verificado en tu cuenta');
+      throw new ServiceUnavailableException('No pudimos enviar el correo en este momento. Intenta de nuevo en unos minutos o escríbenos por WhatsApp.');
+    }
     try {
       if (this.brevoKey) {
         await this.post('https://api.brevo.com/v3/smtp/email', { 'api-key': this.brevoKey }, { sender: { name: f.name, email: f.email }, to: [{ email: to }], subject, textContent: text, htmlContent: html });

@@ -65,7 +65,9 @@ export default function Login() {
   const [verifyCode, setVerifyCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const [codeBusy, setCodeBusy] = useState(false);
-  const trial = qs.has('prueba'); // entra por «Prueba gratis»: 7 días sin pagar y luego se cobra
+  // Todo registro desde la pagina es prueba gratis (7 dias sin pagar y luego se cobra).
+  // Solo ?pago fuerza el registro pagando de una vez (link que se le puede enviar a alguien que ya uso su prueba).
+  const trial = !qs.has('pago');
   const [mode, setMode] = useState<'login' | 'register'>(qs.has('registro') ? 'register' : 'login');
   const PLANS = usePlans();
   const pi = usePaymentInfo();
