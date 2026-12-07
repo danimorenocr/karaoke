@@ -174,6 +174,33 @@ export class YoutubeService implements MusicProvider, OnModuleInit {
   }
 
   private embeddable = new Map<string, { at: number; ok: boolean; music: boolean; title?: string }>();
+  private metaCache = new Map<string, { at: number; title: string; channel: string }>();
+
+  /**
+   * Titulo y canal reales de un video (para no guardar lo que escribe el cliente). Usa lo que ya se sabe por
+   * las busquedas y si no, oEmbed (no gasta cuota). null si YouTube no responde a tiempo.
+   */
+  async meta(id: string): Promise<{ title: string; channel?: string } | null> {
+    if (!VIDEO_ID.test(id)) return null;
+    const m = this.metaCache.get(id);
+    if (m && Date.now() - m.at < 6 * TTL_MS) return { title: m.title, channel: m.channel };
+    for (const { data } of this.cache.values()) {
+      const v = data.find((x) => x.videoId === id);
+      if (v?.title) return { title: v.title, channel: v.channelTitle };
+    }
+    try {
+      const r = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`, { signal: AbortSignal.timeout(4000) });
+      if (!r.ok) return null;
+      const j: any = await r.json();
+      if (typeof j?.title !== 'string' || !j.title.trim()) return null;
+      const out = { title: j.title, channel: typeof j.author_name === 'string' ? j.author_name : '' };
+      this.metaCache.set(id, { at: Date.now(), ...out });
+      if (this.metaCache.size > 2000) this.metaCache.delete(this.metaCache.keys().next().value!);
+      return out;
+    } catch {
+      return null;
+    }
+  }
 
   /** Devuelve solo los ids que se pueden reproducir en un reproductor incrustado (disponibles y no restringidos). */
   async filterEmbeddable(rawIds: string[], musicOnly = false): Promise<{ ok: string[]; titles: Record<string, string> }> {

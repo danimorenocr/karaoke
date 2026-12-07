@@ -17,9 +17,16 @@ const send = (res, code, body, type = 'application/json') => {
 const readJson = (req) =>
   new Promise((resolve) => {
     let b = '';
-    req.on('data', (c) => (b += c));
+    req.on('data', (c) => { b += c; if (b.length > 64_000) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } });
   });
+
+/**
+ * El panel y la API de configuracion solo responden si se abren como localhost/127.0.0.1 en este puerto.
+ * Asi una pagina web que redirija su dominio a 127.0.0.1 (DNS rebinding) no puede leer ni cambiar la configuracion.
+ */
+const LOCAL_HOSTS = new Set([`localhost:${cfg.port}`, `127.0.0.1:${cfg.port}`, `[::1]:${cfg.port}`]);
+const isLocalHost = (req) => LOCAL_HOSTS.has(String(req.headers.host ?? '').toLowerCase());
 
 /** Video con soporte de Range (adelantar / retomar a mitad de cancion). */
 function serveVideo(req, res, id) {
@@ -51,16 +58,23 @@ function serveVideo(req, res, id) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  // La TV (otra pagina web en este mismo navegador) pide los videos: se permite cualquier origen, pero solo lectura
-  res.setHeader('access-control-allow-origin', '*');
-  res.setHeader('access-control-allow-private-network', 'true');
-  res.setHeader('access-control-allow-headers', 'range');
-  res.setHeader('access-control-expose-headers', 'content-range, content-length, accept-ranges');
-  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-
   const v = /^\/video\/(L[\w-]{10})$/.exec(url.pathname);
-  if (v && (req.method === 'GET' || req.method === 'HEAD')) return serveVideo(req, res, v[1]);
-  if (url.pathname === '/ping') return send(res, 200, { ok: true, agent: 'karaoke', songs: agent.state().count });
+  // La TV (otra pagina web en este mismo navegador) pide los videos: solo /video y /ping admiten otros origenes, y solo lectura
+  if (v || url.pathname === '/ping') {
+    res.setHeader('access-control-allow-origin', '*');
+    res.setHeader('access-control-allow-private-network', 'true');
+    res.setHeader('access-control-allow-headers', 'range');
+    res.setHeader('access-control-expose-headers', 'content-range, content-length, accept-ranges');
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    if (v && (req.method === 'GET' || req.method === 'HEAD')) return serveVideo(req, res, v[1]);
+    if (url.pathname === '/ping') return send(res, 200, { ok: true, agent: 'karaoke', songs: agent.state().count });
+  }
+
+  // El resto (panel, estado, configuracion) es solo para quien lo abre en este PC como localhost
+  if (!isLocalHost(req)) return send(res, 403, { error: 'abre el agente en http://localhost:' + cfg.port });
+  // Ni siquiera el panel se puede incrustar en otra pagina
+  res.setHeader('x-frame-options', 'DENY');
+  res.setHeader('content-security-policy', "frame-ancestors 'none'");
 
   if (url.pathname === '/api/deps' && req.method === 'GET') return send(res, 200, await agent.deps());
   if (url.pathname === '/' && req.method === 'GET') return send(res, 200, ui, 'text/html');

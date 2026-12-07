@@ -70,6 +70,8 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
       } else if (token) {
         const u = await this.auth.verify(String(token));
         businessId = u.businessId;
+        // Solo el personal (sesion de DJ o ADMIN) puede tomar el control de la TV; las mesas (QR) nunca
+        socket.data.staff = u.role === 'ADMIN' || u.role === 'DJ';
         // La sala de TV ya no se une al conectar: se une al pulsar "Iniciar karaoke" (evento tv.claim)
       }
       if (!businessId) return socket.disconnect(true);
@@ -88,8 +90,10 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
    */
   @SubscribeMessage('tv.claim')
   async claimTv(@ConnectedSocket() socket: Socket) {
+    await socket.data.ready;
     const businessId = socket.data.businessId as string | undefined;
-    if (!businessId) return;
+    // Un celular de mesa (tableToken) no puede desconectar ni reemplazar la TV del bar
+    if (!businessId || socket.data.staff !== true) return;
     const room = `tv:${businessId}`;
     const others = (await this.server.in(room).fetchSockets()).filter((s) => s.id !== socket.id);
     others.forEach((s) => { s.emit('tv.replaced'); s.disconnect(true); });

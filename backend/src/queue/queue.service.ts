@@ -38,6 +38,8 @@ const DEFAULT_COLOR = '#ec4899';
 const NEXT_UP_SEC = 4;
 const SCORE_SEC = 6; // modo acumulado por mesa: segundos que se muestra el marcador general tras la votacion // en modo competencia: segundos extra para anunciar la siguiente mesa tras la votacion
 const ytThumb = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+/** Votos que puede aportar una mesa a cada actuacion (uno por celular, hasta este tope). */
+const MAX_VOTES_PER_TABLE = 12;
 const FINISHED: RequestStatus[] = ['COMPLETED', 'REJECTED', 'CANCELLED', 'FAILED'];
 
 /** Business sin las dos imagenes en base64 (logo y banner), que pesan mucho y casi nunca se necesitan al armar un estado. */
@@ -163,10 +165,19 @@ export class QueueService {
   /** Un video LOCAL se valida contra el indice del agente y toma su titulo real; si ya esta en la nube suena desde R2; el resto es YouTube. */
   private async prepare(businessId: string, input: NewRequestInput): Promise<NewRequestInput> {
     if (input.source !== 'LOCAL') {
+      // Miniatura, titulo y canal los pone el servidor (YouTube), no el celular: asi nadie muestra textos
+      // inventados ni hace que el DJ y las otras mesas carguen imagenes de un servidor ajeno
+      const meta = await this.yt.meta(input.videoId);
+      const safe: NewRequestInput = {
+        ...input,
+        thumbnail: ytThumb(input.videoId),
+        title: meta?.title ?? input.title,
+        channel: meta ? meta.channel || undefined : input.channel,
+      };
       // El origen CLOUD lo decide el servidor, nunca el cliente
       const biz = await this.prisma.business.findUnique({ where: { id: businessId }, select: { cloudDownload: true } });
-      if (biz?.cloudDownload && /^[\w-]{11}$/.test(input.videoId) && (await this.cloud.has(input.videoId))) return { ...input, source: 'CLOUD', channel: 'En la nube' };
-      return { ...input, source: 'YOUTUBE' };
+      if (biz?.cloudDownload && /^[\w-]{11}$/.test(input.videoId) && (await this.cloud.has(input.videoId))) return { ...safe, source: 'CLOUD', channel: 'En la nube' };
+      return { ...safe, source: 'YOUTUBE' };
     }
     const s = await this.agents.resolve(businessId, input.videoId);
     return { ...input, source: 'LOCAL', title: s.title, channel: s.channel, thumbnail: s.thumbnail, durationSec: undefined };
@@ -619,13 +630,20 @@ export class QueueService {
       throw new ConflictException('La votacion de esta actuacion ya cerro');
     }
     if (r.tableId === table.id) throw new ForbiddenException('No puedes votar la actuacion de tu propia mesa');
-    await this.prisma.songVote.upsert({
-      where: { requestId_clientId: { requestId, clientId } },
-      create: { businessId: b.id, requestId, clientId, rating },
-      update: { rating },
+    // El clientId lo genera el celular: para que nadie infle el puntaje cambiandolo, cada mesa aporta como
+    // maximo MAX_VOTES_PER_TABLE votos por actuacion (cambiar el propio voto siempre se puede)
+    return this.locked(b.id, async (tx) => {
+      const mine = await tx.songVote.findUnique({ where: { requestId_clientId: { requestId, clientId } }, select: { id: true } });
+      if (!mine && (await tx.songVote.count({ where: { requestId, tableId: table.id } })) >= MAX_VOTES_PER_TABLE) {
+        throw new ConflictException('Tu mesa ya completó sus votos para esta actuación');
+      }
+      await tx.songVote.upsert({
+        where: { requestId_clientId: { requestId, clientId } },
+        create: { businessId: b.id, requestId, clientId, rating, tableId: table.id },
+        update: { rating },
+      });
+      return { ok: true };
     });
-    this.rt.queueUpdated(b.id);
-    return { ok: true };
   }
 
   // ---------- sesion ----------

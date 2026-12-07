@@ -20,6 +20,8 @@ export interface AuthUser {
 }
 
 export const Roles = (...roles: Role[]) => SetMetadata('roles', roles);
+/** Contenido del JWT: id del usuario y version de sesion (ver User.tokenVersion). */
+export const sessionPayload = (u: { id: string; tokenVersion: number }) => ({ sub: u.id, v: u.tokenVersion });
 export const CurrentUser = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest().user,
 );
@@ -47,7 +49,7 @@ export class AuthGuard implements CanActivate {
   }
 
   async verify(token: string): Promise<AuthUser> {
-    let payload: { sub: string };
+    let payload: { sub: string; v?: number };
     try {
       payload = await this.jwt.verifyAsync(token);
     } catch {
@@ -58,6 +60,8 @@ export class AuthGuard implements CanActivate {
       include: { business: { select: { status: true, paidUntil: true } } },
     });
     if (!u || !u.active) throw new UnauthorizedException('Usuario inactivo');
+    // Sesion emitida antes del ultimo cambio de contrasena: ya no vale (los tokens viejos sin "v" cuentan como 0)
+    if ((payload.v ?? 0) !== u.tokenVersion) throw new UnauthorizedException('Tu sesion se cerro. Inicia sesion de nuevo');
     if (u.business && (u.business.status !== 'ACTIVE' || (u.business.paidUntil && u.business.paidUntil < new Date()))) throw new ForbiddenException('Establecimiento suspendido');
     return { id: u.id, role: u.role, businessId: u.businessId, name: u.name };
   }

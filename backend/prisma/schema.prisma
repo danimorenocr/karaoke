@@ -137,6 +137,8 @@ model User {
   role         Role
   active       Boolean  @default(true)
   businessId   String?
+  // Va dentro del JWT: al subirlo (p. ej. al recuperar la contrasena) se cierran todas las sesiones abiertas
+  tokenVersion Int      @default(0)
   createdAt    DateTime @default(now())
 
   business Business?       @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -223,6 +225,8 @@ model SongVote {
   businessId String
   requestId  String
   clientId   String
+  // Mesa desde la que se voto: limita cuantos votos aporta cada mesa a una actuacion
+  tableId    String?
   rating     Int
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -232,6 +236,7 @@ model SongVote {
 
   @@unique([requestId, clientId])
   @@index([businessId, createdAt])
+  @@index([requestId, tableId])
 }
 
 /// Eventos con significado de negocio (no cada pulsacion). Las metricas se calculan a partir de ellos.

@@ -89,6 +89,8 @@ node scripts/smoke.mjs
 | `YOUTUBE_API_KEY`       | Opcional; sin ella solo funcionan links pegados de YouTube |
 | `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | Super admin sembrado al arrancar        |
 | `SMTP_*`, `MAIL_FROM`   | Correo para el código de recuperación de contraseña       |
+| `NODE_ENV`              | `production` en el servidor: no crea un super admin con contraseña débil y avisa en el log si sigue la de ejemplo |
+| `TRUST_PROXY`           | Saltos de proxy delante del backend (por defecto `1`). Compruébalo como super admin con `GET /super/debug/ip`: `ip` debe ser tu IP pública real |
 
 ## Credenciales de acceso
 

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsHexColor, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { assertStrongPassword, hashPassword, PASSWORD_MAX, PASSWORD_MIN } from '../auth/password';
 import { randomBytes } from 'crypto';
@@ -444,6 +444,10 @@ class SuperController {
   @Get('businesses/:id/payments') businessPayments(@Param('id') id: string) { return this.s.listBusinessPayments(id); }
   @Delete('businesses/:id') remove(@Param('id') id: string) { return this.s.deleteBusiness(id); }
   @Patch('businesses/:id/status') status(@Param('id') id: string, @Body() b: StatusDto) { return this.s.setBusinessStatus(id, b.active); }
+  /** Para ajustar TRUST_PROXY: "ip" debe ser tu IP publica real (compara con la que muestra cualquier "cual es mi IP"). */
+  @Get('debug/ip') ip(@Req() req: any) {
+    return { ip: req.ip, ips: req.ips, forwardedFor: req.headers['x-forwarded-for'] ?? null, cfConnectingIp: req.headers['cf-connecting-ip'] ?? null, trustProxy: req.app?.get?.('trust proxy') ?? null };
+  }
 }
 
 @Controller('admin')

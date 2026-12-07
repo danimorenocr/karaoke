@@ -44,6 +44,16 @@ const cookieCount = cookies.split(/\r?\n/).filter((l) => l.split('\t').length ==
 if (cookieCount) fs.writeFileSync(COOKIES, cookies.startsWith('# ') ? cookies : `# Netscape HTTP Cookie File\n${cookies}`);
 console.log(`Cookies de YouTube: ${cookieCount ? `${cookieCount} cargadas` : cookies ? 'formato invalido, se ignoran' : 'no configuradas'}`);
 
+/** Entorno minimo para yt-dlp (y deno/ffmpeg, que lanza el): sin secretos del servicio. */
+const CHILD_ENV = Object.fromEntries(
+  ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'DENO_DIR', 'XDG_CACHE_HOME', 'SSL_CERT_FILE', 'SSL_CERT_DIR',
+    'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy']
+    .filter((k) => process.env[k])
+    .map((k) => [k, process.env[k]]),
+);
+CHILD_ENV.PYTHONIOENCODING = 'utf-8';
+CHILD_ENV.HOME ??= os.tmpdir();
+
 /** Trabajos en curso, en espera o fallados (los terminados se leen de R2). */
 const jobs = new Map(); // videoId -> { status: 'queued'|'running'|'failed', percent, reason }
 const queue = [];
@@ -63,7 +73,8 @@ function run(args, { onLine, timeout = 9 * 60_000 } = {}) {
   return new Promise((resolve) => {
     let out = '';
     let err = '';
-    const p = spawn('yt-dlp', args, { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    // yt-dlp no recibe las claves de R2 ni API_KEY: solo lo que necesita para correr
+    const p = spawn('yt-dlp', args, { env: CHILD_ENV });
     const t = setTimeout(() => p.kill('SIGKILL'), timeout);
     const feed = (store) => {
       let buf = '';
@@ -229,7 +240,8 @@ async function handle(req, res) {
 http.createServer((req, res) => {
   handle(req, res).catch((e) => {
     console.error(`${req.method} ${req.url}: ${e.name} ${e.message}`);
-    if (!res.headersSent) send(res, 500, { error: `${e.name}: ${e.message}` });
+    // El detalle (errores de R2/S3) solo para el backend autenticado; la ruta publica /v/ no lo expone
+    if (!res.headersSent) send(res, 500, { error: authorized(req) ? `${e.name}: ${e.message}` : 'error interno' });
   });
 }).listen(Number(process.env.PORT) || 8080, () => {
   console.log('downloader listo');

@@ -5,7 +5,7 @@ import { Throttle } from '@nestjs/throttler';
 import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuthGuard, AuthUser, CurrentUser } from './auth';
+import { AuthGuard, AuthUser, CurrentUser, sessionPayload } from './auth';
 import { Mailer } from './mailer';
 import { getPaymentInfo } from '../payments/payment-settings';
 import { assertStrongPassword, hashPassword, PASSWORD_MAX, PASSWORD_MIN } from './password';
@@ -28,6 +28,11 @@ class ResetDto {
 const OTP_TTL_MS = 10 * 60_000;
 const OTP_RESEND_MS = 60_000;
 const OTP_MAX_ATTEMPTS = 5;
+// Codigos de recuperacion por cuenta en 24 h: con 5 intentos cada uno, como maximo 25 intentos al dia por cuenta
+const OTP_MAX_PER_DAY = 5;
+const DAY_MS = 86_400_000;
+// Codigo de verificacion de la prueba gratis: intentos fallidos por correo antes de bloquearlo 20 min
+const VERIFY_MAX_FAILS = 5;
 const otpHash = (code: string, userId: string) => createHash('sha256').update(`${code}:${userId}:${process.env.JWT_SECRET}`).digest('hex');
 
 class RegisterDto {
@@ -63,6 +68,9 @@ const verifyCodeOk = (email: string, code: string) => [verifyBucket(), verifyBuc
 
 const TRIAL_DAYS = 7;
 
+/** Solo los digitos del WhatsApp, sin el indicativo: "+57 300 123 4567", "(300) 123-4567" y "3001234567" son el mismo numero. */
+const phoneKey = (phone: string) => phone.replace(/\D/g, '').slice(-10);
+
 const slugify = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'bar';
 
@@ -87,7 +95,7 @@ class AuthController {
       throw new UnauthorizedException('Tu suscripcion vencio. Escribenos por WhatsApp para renovarla');
     }
     if (user.business && user.business.status !== 'ACTIVE') throw new UnauthorizedException('Establecimiento suspendido');
-    const token = await this.jwt.signAsync({ sub: user.id });
+    const token = await this.jwt.signAsync(sessionPayload(user));
     return {
       token,
       user: {
@@ -98,6 +106,23 @@ class AuthController {
         businessName: user.business?.name ?? null,
       },
     };
+  }
+
+  /** Intentos fallidos del codigo de la prueba gratis por correo (en memoria): frena la fuerza bruta del codigo de 6 digitos. */
+  private verifyFails = new Map<string, { n: number; until: number }>();
+
+  private checkVerifyCode(email: string, code?: string) {
+    const now = Date.now();
+    const f = this.verifyFails.get(email);
+    if (f && now < f.until && f.n >= VERIFY_MAX_FAILS) {
+      throw new BadRequestException('Demasiados intentos con el código. Espera 20 minutos y pide uno nuevo.');
+    }
+    if (code && verifyCodeOk(email, code)) { this.verifyFails.delete(email); return; }
+    const cur = f && now < f.until ? f : { n: 0, until: now + 2 * OTP_TTL_MS };
+    cur.n++;
+    this.verifyFails.set(email, cur);
+    if (this.verifyFails.size > 10_000) for (const [k, v] of this.verifyFails) if (now >= v.until) this.verifyFails.delete(k);
+    throw new BadRequestException('El código del correo es incorrecto o venció. Pide uno nuevo.');
   }
 
   private statsCache?: { at: number; data: { activeBusinesses: number; totalRequests: number; liveTables: number } };
@@ -144,13 +169,17 @@ class AuthController {
   async register(@Body() dto: RegisterDto) {
     const email = dto.email.toLowerCase();
     assertStrongPassword(dto.password, email, dto.name, dto.businessName);
+    const phone = dto.phone.trim();
+    const key = phoneKey(phone);
+    if (key.length < 7) throw new BadRequestException('Numero de WhatsApp invalido');
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Ese correo ya esta registrado');
     if (!(await this.prisma.plan.findFirst({ where: { id: dto.plan, active: true } }))) throw new BadRequestException('Plan no disponible');
-    if (dto.trial && !(dto.code && verifyCodeOk(email, dto.code))) throw new BadRequestException('El código del correo es incorrecto o venció. Pide uno nuevo.');
-    const phone = dto.phone.trim();
-    // Una sola prueba gratis por WhatsApp
-    if (dto.trial && (await this.prisma.business.findFirst({ where: { phone }, select: { id: true } }))) {
-      throw new ConflictException('Ese WhatsApp ya tiene una cuenta. Inicia sesión o escríbenos para activar tu plan.');
+    if (dto.trial) this.checkVerifyCode(email, dto.code);
+    // Una sola prueba gratis por WhatsApp: se compara solo por digitos (el formato con +57, espacios o guiones no cuenta)
+    if (dto.trial) {
+      const dup = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Business" WHERE right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 10) = ${key} LIMIT 1`;
+      if (dup.length) throw new ConflictException('Ese WhatsApp ya tiene una cuenta. Inicia sesión o escríbenos para activar tu plan.');
     }
     const paidUntil = dto.trial ? new Date(Date.now() + TRIAL_DAYS * 86_400_000) : null;
     const business = await this.prisma.business.create({
@@ -170,7 +199,7 @@ class AuthController {
       // Prueba gratis: entra de una vez (el aviso de vencimiento y la pantalla de pago llegan al final de los días)
       const admin = business.users[0];
       return {
-        token: await this.jwt.signAsync({ sub: admin.id }),
+        token: await this.jwt.signAsync(sessionPayload(admin)),
         user: { id: admin.id, name: admin.name, role: admin.role, businessId: business.id, businessName: business.name },
       };
     }
@@ -195,10 +224,17 @@ class AuthController {
     if (!this.mailer.configured && process.env.NODE_ENV === 'production') throw new ServiceUnavailableException('El envio de correos no esta configurado');
     const user = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
     if (user && user.active) {
-      const last = await this.prisma.passwordReset.findFirst({ where: { userId: user.id }, orderBy: { createdAt: 'desc' } });
-      if (!last || Date.now() - last.createdAt.getTime() >= OTP_RESEND_MS) {
+      const since = new Date(Date.now() - DAY_MS);
+      // Los codigos de las ultimas 24 h se conservan (aunque ya no sirvan) para poder contar el tope diario
+      const recent = await this.prisma.passwordReset.findMany({ where: { userId: user.id, createdAt: { gte: since } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+      const last = recent[0];
+      if (recent.length >= OTP_MAX_PER_DAY) {
+        console.warn(`[forgot] tope diario de codigos alcanzado para ${user.email}`);
+      } else if (!last || Date.now() - last.createdAt.getTime() >= OTP_RESEND_MS) {
         const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-        await this.prisma.passwordReset.deleteMany({ where: { userId: user.id } });
+        await this.prisma.passwordReset.deleteMany({ where: { userId: user.id, createdAt: { lt: since } } });
+        // Solo vale el codigo mas reciente: los anteriores quedan anulados
+        await this.prisma.passwordReset.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
         await this.prisma.passwordReset.create({ data: { userId: user.id, codeHash: otpHash(code, user.id), expiresAt: new Date(Date.now() + OTP_TTL_MS) } });
         const m = this.mailer.otpEmail(code);
         await this.mailer.send(user.email, m.subject, m.text, m.html).catch((e) => console.error('No se pudo enviar el codigo:', e?.message));
@@ -218,14 +254,22 @@ class AuthController {
     const r = await this.prisma.passwordReset.findFirst({ where: { userId: user.id, usedAt: null }, orderBy: { createdAt: 'desc' } });
     if (!r) throw bad('no hay un codigo pendiente (se pidio otro, ya se uso o se borro)');
     if (r.expiresAt < new Date()) throw bad('el codigo vencio');
-    if (r.attempts >= OTP_MAX_ATTEMPTS) throw bad('demasiados intentos con este codigo');
     assertStrongPassword(dto.password, user.email, user.name);
-    await this.prisma.passwordReset.update({ where: { id: r.id }, data: { attempts: { increment: 1 } } });
+    // El intento se cuenta ANTES de comparar y de forma atomica: peticiones simultaneas no pueden pasar del maximo
+    const claimed = await this.prisma.passwordReset.updateMany({
+      where: { id: r.id, usedAt: null, attempts: { lt: OTP_MAX_ATTEMPTS } },
+      data: { attempts: { increment: 1 } },
+    });
+    if (!claimed.count) throw bad('demasiados intentos con este codigo (o ya se uso)');
     const a = Buffer.from(otpHash(dto.code, user.id));
     const b = Buffer.from(r.codeHash);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) throw bad(`el codigo no coincide (intento ${r.attempts + 1} de ${OTP_MAX_ATTEMPTS})`);
-    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(dto.password) } });
-    await this.prisma.passwordReset.deleteMany({ where: { userId: user.id } });
+    if (a.length !== b.length || !timingSafeEqual(a, b)) throw bad('el codigo no coincide');
+    // Un codigo correcto se usa una sola vez (aunque lleguen dos peticiones a la vez)
+    const used = await this.prisma.passwordReset.updateMany({ where: { id: r.id, usedAt: null }, data: { usedAt: new Date() } });
+    if (!used.count) throw bad('el codigo ya se uso');
+    // tokenVersion + 1: se cierran las sesiones abiertas con la contrasena anterior
+    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(dto.password), tokenVersion: { increment: 1 } } });
+    await this.prisma.passwordReset.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
     return { ok: true };
   }
 
