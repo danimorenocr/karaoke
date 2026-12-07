@@ -77,7 +77,6 @@
 .lc-btn.alt { background: linear-gradient(#f0bd4f, var(--ochre)); color: var(--ink); }
 .lc-link { color: var(--cream); text-decoration: underline; text-underline-offset: 4px; font-size: .9rem; justify-self: start; text-shadow: 0 1px 4px #000a; }
 .lc-card .lc-link { color: var(--orange); text-shadow: none; }
-.lc-stars { display: flex; gap: 6px; justify-content: center; } .lc-stars button { font-size: 2.1rem; color: var(--ochre); text-shadow: 0 2px 0 #7a4b00; }
 
 .lc-nav { position: fixed; bottom: calc(var(--u) * 6.2); left: 50%; transform: translateX(-50%); width: var(--w); height: calc(var(--u) * 21); z-index: 20; display: flex; justify-content: space-around; align-items: center; padding: 0 calc(var(--u) * 4); gap: calc(var(--u) * 2); background: none; }
 .lc-nav button { flex: 1; display: grid; justify-items: center; align-content: center; gap: 2px; padding: calc(var(--u) * 2) 0; border-radius: calc(var(--u) * 4.5); background: rgba(31, 20, 14, .78); border: 1.5px solid rgba(233, 214, 173, .28); box-shadow: 0 4px 10px #0006; backdrop-filter: blur(6px); color: #e9d6ad; font-family: var(--script); font-size: max(15px, calc(var(--u) * 5)); text-shadow: 0 2px 4px #000a; }

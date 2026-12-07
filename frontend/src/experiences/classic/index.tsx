@@ -241,17 +241,6 @@ export default function Classic({ k }: ExperienceProps) {
           ))}
         </ul>
       )}
-      {k.canRate && (
-        <div className="mt-8 rounded-2xl border p-4 text-center" style={{ background: C.card, borderColor: C.line }}>
-          <div className="text-sm font-bold">¿Cómo va tu experiencia?</div>
-          <div className="mt-2 flex justify-center gap-2">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} aria-label={`${n} de 5`} className="text-3xl transition active:scale-90" onClick={() => k.sendFeedback(n)}>⭐</button>
-            ))}
-          </div>
-          <button className="mt-2 text-xs" style={{ color: C.mute }} onClick={k.dismissFeedback}>Ahora no</button>
-        </div>
-      )}
     </div>
   );
 

@@ -161,13 +161,6 @@ export default function HarryPotter({ k }: ExperienceProps) {
           ))}
         </ul>
       )}
-      {k.canRate && (
-        <div className="hp-card hp-stack hp-center">
-          <b className="hp-script">¿Cómo va la velada?</b>
-          <div className="hp-stars">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-label={`${n} de 5`} onClick={() => k.sendFeedback(n)}>★</button>)}</div>
-          <button className="hp-link" onClick={k.dismissFeedback}>Ahora no</button>
-        </div>
-      )}
     </>
   );
 

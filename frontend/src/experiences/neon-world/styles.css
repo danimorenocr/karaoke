@@ -65,7 +65,6 @@
 .nw-queue li { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-left: 3px solid var(--pk); background: var(--pan); }
 .nw-queue em { font-style: normal; color: var(--pk); font-size: 1.3rem; text-shadow: 0 0 10px var(--pk); }
 .nw-queue span { display: grid; min-width: 0; } .nw-queue b { font-size: .88rem; font-weight: 600; }
-.nw-stars { display: flex; gap: 8px; } .nw-stars button { font-size: 1.8rem; color: var(--mg); text-shadow: 0 0 10px var(--pk); }
 
 .nw-scan { color: var(--cy); letter-spacing: .2em; font-size: .8rem; text-align: center; padding: 18px 0; position: relative; border: 1px solid var(--line); overflow: hidden; }
 .nw-scan i { position: absolute; top: 0; bottom: 0; width: 30%; background: linear-gradient(90deg, transparent, #22d3ee55, transparent); animation: nw-scan 1.2s linear infinite; }

@@ -150,13 +150,6 @@ export default function GoldenVinyl({ k }: ExperienceProps) {
           ))}
         </ul>
       )}
-      {k.canRate && (
-        <div className="gv-card">
-          <b>¿Cómo va tu noche?</b>
-          <div className="gv-stars">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-label={`${n} de 5`} onClick={() => k.sendFeedback(n)}>★</button>)}</div>
-          <button className="gv-link" onClick={k.dismissFeedback}>Ahora no</button>
-        </div>
-      )}
     </section>
   );
 

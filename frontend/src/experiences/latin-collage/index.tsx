@@ -142,13 +142,6 @@ export default function LatinCollage({ k }: ExperienceProps) {
           ))}
         </ul>
       )}
-      {k.canRate && (
-        <div className="lc-card lc-stack lc-center">
-          <b className="lc-script">¿Cómo va la fiesta?</b>
-          <div className="lc-stars">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-label={`${n} de 5`} onClick={() => k.sendFeedback(n)}>★</button>)}</div>
-          <button className="lc-link" onClick={k.dismissFeedback}>Ahora no</button>
-        </div>
-      )}
     </>
   );
 

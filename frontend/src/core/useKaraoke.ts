@@ -19,6 +19,11 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 export const LOADING_LINES = ['Agregando tu canción a la cola…', 'Calentando el micrófono…', 'Ya casi, afina la garganta…'];
 const DEFAULT_PINK = '#ec4899';
+/** El navegador ya califico la app (no se le vuelve a pedir). */
+const RATED_KEY = 'tono_app_rated';
+/** Con menos de estas estrellas el comentario es obligatorio. */
+export const RATING_NEEDS_COMMENT = 3;
+export const RATING_MIN_COMMENT = 3; // caracteres
 
 export function useKaraoke(token: string | undefined) {
   const { toast, node: toastNode } = useToast();
@@ -42,9 +47,9 @@ export function useKaraoke(token: string | undefined) {
   const [googleItems, setGoogleItems] = useState<GoogleItem[]>([]);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  // Valoracion opcional: maximo una vez al dia por navegador
-  const today = new Date().toISOString().slice(0, 10);
-  const [fbDone, setFbDone] = useState(() => { try { return localStorage.getItem('karaoke_fb') === today; } catch { return false; } });
+  // Calificacion de la app: se pide al pedir cada cancion hasta que la persona califique; despues, nunca mas
+  const [rated, setRated] = useState(() => { try { return localStorage.getItem(RATED_KEY) === '1'; } catch { return false; } });
+  const [rateNote, setRateNote] = useState<string | null>(null); // abierta = mensaje del pedido que se acaba de hacer
 
   const load = useCallback(async () => {
     try {
@@ -173,7 +178,10 @@ export function useKaraoke(token: string | undefined) {
       });
       await load();
       // Sin pantalla de "pedir otra": avisa y vuelve directo al buscador
-      toast(r.status === 'PENDING' ? '¡Canción pedida! El DJ la revisará en un momento.' : '¡Canción pedida! Ya está en la cola.');
+      const msg = r.status === 'PENDING' ? '¡Canción pedida! El DJ la revisará en un momento.' : '¡Canción pedida! Ya está en la cola.';
+      // Si aun no califico la app, se le pide ahora (el aviso del pedido va dentro de esa ventana)
+      if (rated) toast(msg);
+      else setRateNote(msg);
       again();
     } catch (err: any) {
       setErrorMsg(err.message);
@@ -198,20 +206,24 @@ export function useKaraoke(token: string | undefined) {
     try { await pub('POST', `/public/${token}/requests/${id}/cancel`); await load(); } catch (e: any) { toast(e.message, true); }
   };
 
-  const dismissFeedback = () => { setFbDone(true); try { localStorage.setItem('karaoke_fb', today); } catch { /* */ } };
-  const sendFeedback = (rating: number) => {
-    pub('POST', `/public/${token}/feedback`, { rating, clientId: clientId() }).catch(() => {});
-    dismissFeedback();
-    toast('¡Gracias por tu opinión!');
+  /** Envia la calificacion; si el servidor la rechaza lanza el error (la ventana lo muestra y sigue abierta). */
+  const sendRating = async (rating: number, comment: string) => {
+    await pub('POST', `/public/${token}/feedback`, { rating, comment: comment.trim() || undefined, clientId: clientId() });
+    setRated(true);
+    setRateNote(null);
+    try { localStorage.setItem(RATED_KEY, '1'); } catch { /* sin storage: no se vuelve a pedir en esta visita */ }
+    toast('¡Gracias por calificar la app!');
   };
-  const canRate = !fbDone && mine.some((r) => r.status === 'COMPLETED');
+  // "Ahora no": se cierra y vuelve a salir con la siguiente cancion que pida
+  const skipRating = () => setRateNote(null);
 
   return {
     token, state, invalid, toast, toastNode, accent,
     mine, holding, full, blocked, sorted, showSkeleton, done, doneText,
     step, setStep, q, setQ, kind, setKind, searchMode, canChooseKind, term, picked, errorMsg, setErrorMsg, lineIdx,
     google: { query: googleQuery, ever: googleEver, items: googleItems, setItems: setGoogleItems, setLoading: setGoogleLoading },
-    runSearch, pick, confirm, again, cancel, canRate, sendFeedback, dismissFeedback,
+    runSearch, pick, confirm, again, cancel,
+    rating: { open: !rated && rateNote !== null, note: rateNote, send: sendRating, skip: skipRating },
   };
 }
 

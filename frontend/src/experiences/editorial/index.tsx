@@ -140,14 +140,6 @@ export default function Editorial({ k }: ExperienceProps) {
             ))}
           </ul>
         )}
-        {k.canRate && (
-          <div className="ed-confirm">
-            <div className="ed-rule">Cartas al director</div>
-            <p className="ed-lede">¿Cómo califica la velada?</p>
-            <div className="ed-stars">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-label={`${n} de 5`} onClick={() => k.sendFeedback(n)}>{n}</button>)}</div>
-            <button className="ed-link" onClick={k.dismissFeedback}>Ahora no</button>
-          </div>
-        )}
       </section>
 
       <footer className="ed-foot">— {state.business.name} —</footer>

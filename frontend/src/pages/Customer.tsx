@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { clientId, pub } from '../lib/api';
 import { Karaoke, useKaraoke } from '../core/useKaraoke';
+import RateAppSheet from '../core/RateAppSheet';
 import { getExperience } from '../experiences';
 
 const getVoted = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem('karaoke_votes') || '{}'); } catch { return {}; } };
@@ -119,6 +120,8 @@ export default function Customer() {
   return (
     <Suspense fallback={<div className="grid min-h-dvh place-items-center bg-white text-neutral-400" style={{ colorScheme: 'light' }}>Cargando…</div>}>
       <Experience k={k} />
+      {/* Calificacion de la app (debajo de la votacion: si abre una votacion, esa va encima) */}
+      <RateAppSheet k={k} />
       <VoteSheet k={k} />
       {/* Aviso de privacidad visible desde la primera pantalla (Ley 1581 de 2012) */}
       <p className="legal-foot px-4 pb-36 pt-3 text-center text-[11px]" style={{ color: '#a39a8c', textShadow: '0 0 4px rgba(0,0,0,.45)' }}>

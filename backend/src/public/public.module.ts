@@ -29,9 +29,11 @@ class VoteDto {
   @IsInt() @Min(1) @Max(5) rating: number;
   @IsString() @MinLength(6) @MaxLength(40) clientId: string;
 }
+/** Largo minimo del comentario cuando la calificacion es menor a 3 estrellas. */
+const FEEDBACK_MIN_COMMENT = 3;
 class FeedbackDto {
   @IsInt() @Min(1) @Max(5) rating: number;
-  @IsOptional() @IsString() @MaxLength(300) comment?: string;
+  @IsOptional() @IsString() @MaxLength(500) comment?: string;
   @IsOptional() @IsString() @MaxLength(40) clientId?: string;
 }
 
@@ -92,12 +94,17 @@ class PublicController {
   @Post('feedback')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async feedback(@Param('token') token: string, @Body() dto: FeedbackDto) {
+    const comment = dto.comment?.trim() || undefined;
+    // Con menos de 3 estrellas el comentario es obligatorio: sin el no se sabe que mejorar
+    if (dto.rating < 3 && (comment?.length ?? 0) < FEEDBACK_MIN_COMMENT) {
+      throw new BadRequestException('Cuéntanos qué podemos mejorar: el comentario es obligatorio con menos de 3 estrellas');
+    }
     const table = await this.prisma.table.findUnique({ where: { qrToken: token } });
     if (!table || !table.active) throw new NotFoundException('Este codigo QR no es valido');
     const session = await this.prisma.karaokeSession.findFirst({ where: { businessId: table.businessId, status: 'ACTIVE' }, select: { id: true } });
     this.events.record({
       businessId: table.businessId, sessionId: session?.id, tableId: table.id, type: 'FEEDBACK_SUBMITTED',
-      metadata: { rating: dto.rating, comment: dto.comment?.trim() || undefined, clientId: dto.clientId },
+      metadata: { rating: dto.rating, comment, clientId: dto.clientId, scope: 'app' },
     });
     return { ok: true };
   }

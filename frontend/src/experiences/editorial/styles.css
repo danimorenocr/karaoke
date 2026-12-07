@@ -47,8 +47,6 @@
 .ed-confirm img { width: 100%; max-height: 170px; object-fit: cover; filter: grayscale(1); }
 .ed-confirm h3 { margin: 0; font-size: 1.5rem; line-height: 1.1; }
 .ed-confirm p { margin: 0; color: var(--mute); }
-.ed-stars { display: flex; gap: 8px; } .ed-stars button { width: 44px; height: 44px; border: 1px solid var(--ink); font-size: 1.1rem; }
-.ed-stars button:active { background: var(--ink); color: var(--paper); }
 
 .ed-foot { text-align: center; font-style: italic; color: var(--mute); padding-top: 22px; font-size: .85rem; }
 .ed-blink { animation: ed-blink 1.2s ease-in-out infinite; }
