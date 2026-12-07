@@ -1,4 +1,6 @@
-import { Controller, Get, Global, Module, Param, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Global, Headers, Module, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AuthGuard, AuthUser, CurrentUser, Roles } from '../auth/auth';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.gateway';
@@ -12,6 +14,42 @@ import { MetricsService } from './metrics.service';
 import { PlansService } from '../plans/plans.service';
 import { Range, StatsService } from './stats.service';
 import { RatingsService, StarsFilter } from './ratings.service';
+import { SITE_EVENTS, SiteEventType, SiteService } from './site.service';
+
+class SiteEventDto {
+  // Las cuentas creadas las registra el servidor al crearse (no se aceptan desde el navegador)
+  @IsIn(SITE_EVENTS.filter((t) => t !== 'TRIAL_SIGNUP' && t !== 'SIGNUP')) type: SiteEventType;
+  @IsOptional() @IsString() @MaxLength(40) visitorId?: string;
+  @IsOptional() @IsString() @MaxLength(20) page?: string;
+  @IsOptional() @IsString() @MaxLength(80) source?: string;
+}
+
+/** La landing avisa visitas y clics (sin login). */
+@Controller('site')
+class SiteController {
+  constructor(private site: SiteService) {}
+
+  @Post('event')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async event(@Body() dto: SiteEventDto, @Headers('user-agent') ua = '') {
+    await this.site.record({ ...dto, userAgent: ua });
+    return { ok: true };
+  }
+}
+
+/** Visitas a la landing y embudo de la prueba gratis (super admin). */
+@Controller('super/site')
+@UseGuards(AuthGuard)
+@Roles('SUPER_ADMIN')
+class SuperSiteController {
+  constructor(private site: SiteService) {}
+
+  @Get()
+  get(@Query('range') range = '7d', @Query('tz') tz = '0') {
+    const r = range === 'today' || range === '30d' ? range : '7d';
+    return this.site.compute(r, Math.max(-840, Math.min(840, Number(tz) || 0)));
+  }
+}
 
 const parseRange = (r: string): Range => (['yesterday', 'day', '7d', '30d'].includes(r) ? (r as Range) : 'today');
 
@@ -114,8 +152,8 @@ class SuperMetricsController {
 @Global()
 @Module({
   imports: [YoutubeModule],
-  controllers: [AdminStatsController, SuperStatsController, SuperRatingsController, SuperDownloadsController, SuperMetricsController],
-  providers: [EventsService, MetricsService, StatsService, RatingsService, DownloadStatsService, CookieAlertService, Mailer],
-  exports: [EventsService, MetricsService, CookieAlertService],
+  controllers: [AdminStatsController, SuperStatsController, SuperRatingsController, SuperSiteController, SiteController, SuperDownloadsController, SuperMetricsController],
+  providers: [EventsService, MetricsService, StatsService, RatingsService, SiteService, DownloadStatsService, CookieAlertService, Mailer],
+  exports: [EventsService, MetricsService, CookieAlertService, SiteService],
 })
 export class StatsModule {}

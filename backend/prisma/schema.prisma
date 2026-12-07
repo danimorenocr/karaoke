@@ -326,3 +326,19 @@ model PaymentSettings {
   qrImage   String?
   updatedAt DateTime @updatedAt
 }
+
+/// Visitas a la pagina publica (landing) y clics en sus botones. Anonimo: un id aleatorio del navegador, sin IP.
+/// type: LANDING_VIEW | TRIAL_CLICK | DEMO_CLICK | TRIAL_SIGNUP | SIGNUP
+model SiteEvent {
+  id         String   @id @default(cuid())
+  type       String
+  visitorId  String?
+  /// karaoke | bares (version de la landing)
+  page       String?
+  /// utm_source o dominio de donde llego (google.com, instagram.com...)
+  source     String?
+  occurredAt DateTime @default(now())
+
+  @@index([occurredAt])
+  @@index([visitorId, type, occurredAt])
+}

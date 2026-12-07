@@ -7,6 +7,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthGuard, AuthUser, CurrentUser, sessionPayload } from './auth';
 import { Mailer } from './mailer';
+import { SiteService } from '../stats/site.service';
 import { getPaymentInfo } from '../payments/payment-settings';
 import { assertStrongPassword, hashPassword, PASSWORD_MAX, PASSWORD_MIN } from './password';
 
@@ -48,10 +49,14 @@ class RegisterDto {
   @IsOptional() @IsBoolean() trial?: boolean;
   // Codigo de 6 digitos enviado al correo (obligatorio en la prueba gratis)
   @IsOptional() @IsString() @Matches(/^[0-9]{6}$/, { message: 'El codigo tiene 6 digitos' }) code?: string;
+  // Id anonimo del navegador (el mismo de la landing): une la visita con la cuenta creada en las estadisticas
+  @IsOptional() @IsString() @MaxLength(40) visitorId?: string;
 }
 
 class VerifyEmailDto {
   @IsEmail() email: string;
+  // Si llega, se revisa antes de enviar el codigo que ese WhatsApp no tenga ya una cuenta
+  @IsOptional() @IsString() @MaxLength(20) phone?: string;
 }
 
 /** Codigo de verificacion sin guardar nada: HMAC del correo y de la ventana de 10 min en que se pidio (vale la actual y la anterior). */
@@ -76,7 +81,7 @@ const slugify = (s: string) =>
 
 @Controller('auth')
 class AuthController {
-  constructor(private prisma: PrismaService, private jwt: JwtService, private mailer: Mailer) {}
+  constructor(private prisma: PrismaService, private jwt: JwtService, private mailer: Mailer, private site: SiteService) {}
 
   @Post('login')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -158,6 +163,12 @@ class AuthController {
   async verifyEmailCode(@Body() dto: VerifyEmailDto) {
     const email = dto.email.toLowerCase();
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Ese correo ya esta registrado');
+    const key = dto.phone ? phoneKey(dto.phone) : '';
+    if (key.length >= 7) {
+      const dup = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Business" WHERE right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 10) = ${key} LIMIT 1`;
+      if (dup.length) throw new ConflictException('Ese WhatsApp ya tiene una cuenta. Inicia sesión o escríbenos para activar tu plan.');
+    }
     const m = this.mailer.verifyEmail(verifyCodeFor(email, verifyBucket()));
     await this.mailer.send(email, m.subject, m.text, m.html);
     return { ok: true };
@@ -195,6 +206,7 @@ class AuthController {
       },
       include: { users: true },
     });
+    void this.site.record({ type: dto.trial ? 'TRIAL_SIGNUP' : 'SIGNUP', visitorId: dto.visitorId });
     if (dto.trial) {
       // Prueba gratis: entra de una vez (el aviso de vencimiento y la pantalla de pago llegan al final de los días)
       const admin = business.users[0];

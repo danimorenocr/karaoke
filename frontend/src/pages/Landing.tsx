@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import TonoLogo from '../components/TonoLogo';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, Disc3, ListOrdered, MapPin, MessageCircle, Minus, Palette, Play, Plus, ReceiptText, SlidersHorizontal, Sparkles, Star, Wallet } from 'lucide-react';
@@ -6,6 +6,7 @@ import { cop, useLiveStats, usePaymentInfo, usePlans, waLink } from '../landing/
 import { HeroHeadline } from '../landing/HeroHeadline';
 import { HowItWorks } from '../landing/HowItWorks';
 import { CountUp, Reveal, ScrollProgress, SectionSweep, WordReveal } from '../landing/motion';
+import { track } from '../lib/track';
 
 /** Registro de un bar nuevo (el mismo flujo de /login con ?registro). */
 const SIGNUP = '/login?registro&prueba'; // prueba gratis de 7 días
@@ -141,8 +142,16 @@ export default function Landing() {
   const plans = usePlans();
   const live = useLiveStats();
   const pi = usePaymentInfo();
+  // Medicion para el super admin: una visita por carga y los clics en "prueba gratis" o en la demo por WhatsApp
+  const page = niche === 'bar' ? 'bares' : 'karaoke';
+  useEffect(() => { track('LANDING_VIEW', page); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const onClickCapture = (e: MouseEvent) => {
+    const href = (e.target as HTMLElement).closest('a')?.getAttribute('href') ?? '';
+    if (href.startsWith(SIGNUP.split('&')[0])) track('TRIAL_CLICK', page);
+    else if (href.startsWith('https://wa.me/')) track('DEMO_CLICK', page);
+  };
   return (
-    <main id="top" className="tono-skin min-h-screen overflow-x-clip bg-background text-foreground">
+    <main id="top" className="tono-skin min-h-screen overflow-x-clip bg-background text-foreground" onClickCapture={onClickCapture}>
       <ScrollProgress />
 
       {/* NAV */}

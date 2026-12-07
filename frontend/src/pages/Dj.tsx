@@ -356,7 +356,7 @@ export default function Dj() {
     );
   };
   const [title, subtitle] = HERO[tab];
-  const links: [string, string, 'tv' | 'home'][] = [['/tv', 'Pantalla TV', 'tv']];
+  const links: [string, string, 'play' | 'home', string?][] = [['/tv', 'Abrir reproductor', 'play', 'Pantalla del TV']];
   if (user?.role === 'ADMIN') links.push(['/admin', 'Panel admin', 'home']);
 
   const nowPlaying = session && tab === 'live' ? (
@@ -408,7 +408,7 @@ export default function Dj() {
         <p className="px-5 pb-6 text-sm text-slate-300">
           {session.tvStarted
             ? 'No suena nada. Cuando haya canciones aprobadas empezarán solas.'
-            : 'La TV aún no ha pulsado “Iniciar karaoke”. Abre la pantalla TV del bar y púlsalo para empezar.'}
+            : 'La TV aún no ha pulsado “Iniciar karaoke”. Toca «Abrir reproductor» (la pantalla del TV) y púlsalo para empezar.'}
         </p>
       )}
     </section>
@@ -516,7 +516,7 @@ export default function Dj() {
         <div className="mx-auto max-w-md py-16 text-center">
           <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-2xl" style={{ background: 'color-mix(in oklab, var(--neon) 15%, transparent)', color: 'var(--neon)' }}><Icon name="mic" className="h-8 w-8" /></div>
           <h2 className="text-2xl font-bold">La sesión está cerrada<span style={{ color: 'var(--neon)' }}>.</span></h2>
-          <p className="mt-2 text-[color:var(--muted-foreground)]">Inicia la sesión para que los clientes puedan pedir canciones. Después abre la pantalla TV del bar y pulsa “Iniciar karaoke”.</p>
+          <p className="mt-2 text-[color:var(--muted-foreground)]">Inicia la sesión para que los clientes puedan pedir canciones. Después toca «Abrir reproductor» (la pantalla del TV) y pulsa “Iniciar karaoke”.</p>
           <Btn kind="accent" className="mt-6 px-6 py-3 text-base" onClick={() => act('POST', '/dj/session/start')}>Iniciar sesión de karaoke</Btn>
         </div>
       ) : (

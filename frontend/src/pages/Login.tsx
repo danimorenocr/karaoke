@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, auth, SessionUser } from '../lib/api';
 import { ArrowLeft, ArrowRight, Building2, Clock, Eye, EyeOff, KeyRound, LockKeyhole, Mail, MessageCircle, Phone, User } from 'lucide-react';
 import { cop, PlanId, usePaymentInfo, usePlans } from '../landing/config';
+import { visitorId } from '../lib/track';
 
 export const homeFor = (role: SessionUser['role']) => (role === 'SUPER_ADMIN' ? '/super-admin' : role === 'ADMIN' ? '/admin' : '/dj');
 
@@ -90,23 +91,33 @@ export default function Login() {
   const current = auth.user();
   if (auth.token() && current) return <Navigate to={homeFor(current.role)} replace />;
 
+  /** Prueba gratis: envia el codigo al correo. Devuelve true si salio. */
   async function sendVerification() {
-    if (!email.trim()) { setError('Escribe tu correo para enviarte el código'); return; }
     setCodeBusy(true);
-    setError('');
-    try { await api('POST', '/auth/verify-email', { email: email.trim() }, false); setCodeSent(true); }
-    catch (e: any) { setError(e.status ? e.message : 'No se pudo enviar el código. Intenta de nuevo.'); }
-    finally { setCodeBusy(false); }
+    setError(''); setInfo('');
+    try {
+      await api('POST', '/auth/verify-email', { email: email.trim(), phone: phone.trim() }, false);
+      setCodeSent(true);
+      return true;
+    } catch (e: any) {
+      setError(e.status ? e.message : 'No se pudo conectar con el servidor. Si estaba inactivo, espera unos segundos e intenta de nuevo.');
+      return false;
+    } finally { setCodeBusy(false); }
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    // Prueba gratis: con los datos completos se envia el codigo y se pasa a la pantalla de verificacion
+    if (mode === 'register' && trial && !codeSent) {
+      if (await sendVerification()) setVerifyCode('');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const r = mode === 'login'
         ? await api('POST', '/auth/login', { email: email.trim(), password }, false)
-        : await api('POST', '/auth/register', { businessName: bizName.trim(), name: name.trim(), email: email.trim(), password, phone: phone.trim(), plan, venueType: venue, ...(trial ? { trial: true, code: verifyCode.trim() } : {}) }, false);
+        : await api('POST', '/auth/register', { businessName: bizName.trim(), name: name.trim(), email: email.trim(), password, phone: phone.trim(), plan, venueType: venue, visitorId: visitorId(), ...(trial ? { trial: true, code: verifyCode.trim() } : {}) }, false);
       if (r.pendingPayment) { setPay({ biz: r.businessName, plan: r.plan }); return; }
       auth.save(r.token, r.user);
       nav(homeFor(r.user.role), { replace: true });
@@ -255,6 +266,32 @@ export default function Login() {
   }
 
   const isLogin = mode === 'login';
+
+  // Prueba gratis, paso 2: escribir el codigo que llego al correo
+  if (!isLogin && trial && codeSent) {
+    return (
+      <AuthShell>
+        <Head kicker="Último paso" title="Verifica tu correo" intro={<>Te enviamos un código de 6 dígitos a <b className="text-foreground">{email.trim()}</b>. Revisa también la carpeta de spam. Vence en 10 minutos.</>} />
+        <form onSubmit={submit} className="login-form">
+          <Field id="code" label="Código de verificación" icon={<KeyRound aria-hidden="true" />}>
+            <input id="code" className="login-input tracking-[.3em]" inputMode="numeric" autoComplete="one-time-code" placeholder="6 dígitos" maxLength={6} pattern="[0-9]{6}" title="El código tiene 6 dígitos" value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
+          </Field>
+          {info && !error && <Alert kind="info">{info}</Alert>}
+          {error && <Alert kind="error">{error}</Alert>}
+          <button className="login-submit" disabled={busy || verifyCode.length !== 6}>
+            {busy ? 'Creando…' : <>Empezar mis 7 días gratis <ArrowRight /></>}
+          </button>
+          <button type="button" className="login-secondary" disabled={codeBusy || busy} onClick={async () => { if (await sendVerification()) setInfo(`Te enviamos un código nuevo a ${email.trim()}.`); }}>
+            {codeBusy ? 'Enviando…' : 'Reenviar código'}
+          </button>
+        </form>
+        <p className="login-register">
+          <button type="button" onClick={() => { setCodeSent(false); setVerifyCode(''); setError(''); setInfo(''); }} className="login-link inline-flex items-center gap-1"><ArrowLeft className="h-3.5 w-3.5" /> Cambiar mis datos</button>
+        </p>
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell note="¿Eres cliente? Escanea el QR de tu mesa para pedir tu canción.">
       <Head kicker={isLogin ? 'Acceso para tu bar' : 'Nuevo establecimiento'} title={isLogin ? 'Inicia sesión' : 'Crea tu cuenta'} intro={isLogin ? 'Tu panel. Tu cola. Tu noche.' : 'Registra tu bar y empieza a recibir canciones en minutos.'} />
@@ -298,15 +335,6 @@ export default function Login() {
         <Field id="email" label="Correo" icon={<Mail aria-hidden="true" />}>
           <input id="email" className="login-input" type="email" autoComplete="username" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={isLogin} />
         </Field>
-        {!isLogin && trial && (
-          <Field id="code" label="Código de verificación" icon={<KeyRound aria-hidden="true" />}>
-            <div className="flex w-full items-center gap-2">
-              <input id="code" className="login-input" inputMode="numeric" autoComplete="one-time-code" placeholder="6 dígitos" maxLength={6} pattern="[0-9]{6}" value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))} required />
-              <button type="button" className="login-secondary !w-auto shrink-0 !px-4" disabled={codeBusy} onClick={sendVerification}>{codeBusy ? 'Enviando…' : codeSent ? 'Reenviar' : 'Enviar código'}</button>
-            </div>
-          </Field>
-        )}
-        {!isLogin && trial && codeSent && <p className="text-center text-xs text-muted-foreground">Te enviamos un código a {email.trim()}. Revisa también el spam.</p>}
         <div className="grid gap-2.5">
           <Field id="password" label="Contraseña" icon={<LockKeyhole aria-hidden="true" />}>
             <input id="password" className="login-input login-password-input" type={show ? 'text' : 'password'} autoComplete={isLogin ? 'current-password' : 'new-password'} placeholder={isLogin ? 'Tu contraseña' : 'Mínimo 8 caracteres'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={isLogin ? undefined : PASSWORD_MIN} maxLength={isLogin ? undefined : PASSWORD_MAX} />
@@ -327,8 +355,8 @@ export default function Login() {
           </p>
         )}
         {!isLogin && trial && <p className="text-center text-xs text-muted-foreground">Sin pagar hoy: tienes 7 días gratis y, al terminar, se cobra el plan que elegiste.</p>}
-        <button className="login-submit" disabled={busy}>
-          {busy ? (isLogin ? 'Entrando…' : 'Creando…') : <>{isLogin ? 'Entrar al panel' : trial ? 'Empezar mis 7 días gratis' : 'Continuar al pago'} <ArrowRight /></>}
+        <button className="login-submit" disabled={busy || codeBusy}>
+          {codeBusy ? 'Enviando código…' : busy ? (isLogin ? 'Entrando…' : 'Creando…') : <>{isLogin ? 'Entrar al panel' : trial ? 'Empezar mis 7 días gratis' : 'Continuar al pago'} <ArrowRight /></>}
         </button>
       </form>
 

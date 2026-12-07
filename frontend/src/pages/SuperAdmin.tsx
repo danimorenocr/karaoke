@@ -7,6 +7,7 @@ import { useLiveStats } from '../landing/config';
 import PaymentSettingsForm from '../components/PaymentSettingsForm';
 import StatsPanel from '../components/StatsPanel';
 import AppRatings from '../components/AppRatings';
+import SiteStats from '../components/SiteStats';
 import DownloadStats, { CookieAlert } from '../components/DownloadStats';
 import { ACCENT, Badge, Btn, Card, Dialog, Empty, Field, Icon, NavItem, Shell } from '../components/kit';
 
@@ -56,9 +57,10 @@ function Health() {
   );
 }
 
-type Tab = 'overview' | 'events' | 'ratings' | 'downloads' | 'businesses' | 'payments' | 'plans';
+type Tab = 'overview' | 'site' | 'events' | 'ratings' | 'downloads' | 'businesses' | 'payments' | 'plans';
 const NAV: NavItem[] = [
   { id: 'overview', label: 'Resumen', icon: 'home' },
+  { id: 'site', label: 'Visitas', icon: 'users' },
   { id: 'events', label: 'Eventos', icon: 'chart' },
   { id: 'ratings', label: 'Calificaciones', icon: 'star' },
   { id: 'downloads', label: 'Descargas y uso', icon: 'music' },
@@ -68,6 +70,7 @@ const NAV: NavItem[] = [
 ];
 const HERO: Record<Tab, [string, string]> = {
   overview: ['Resumen', 'Estado general de la plataforma y de todos los establecimientos.'],
+  site: ['Visitas a la página', 'Cuántas personas entran a la página de TONO y cuántas empiezan la prueba gratis.'],
   events: ['Eventos', 'Gráficas de actividad de todos los establecimientos o de uno en particular.'],
   ratings: ['Calificaciones de la app', 'Lo que opinan de TONO los clientes que piden canciones desde el QR.'],
   downloads: ['Descargas y uso', 'Canciones que fallan, dónde se guardan y cuánto usa cada establecimiento.'],
@@ -363,6 +366,7 @@ export default function SuperAdmin() {
         </div>
       )}
 
+      {tab === 'site' && <SiteStats />}
       {tab === 'ratings' && <AppRatings businesses={list} />}
 
       {tab === 'payments' && <div className="space-y-6"><PaymentSettingsForm toast={toast} /><Payments plans={plans} run={run} toast={toast} /></div>}

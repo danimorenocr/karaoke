@@ -73,7 +73,7 @@ export function Shell({
 }: {
   nav: NavItem[]; active: string; onNav: (id: string) => void;
   eyebrow: string; title: string; subtitle: string;
-  org: string; links?: [string, string, IconName][]; children: ReactNode;
+  org: string; links?: [string, string, IconName, string?][]; children: ReactNode;
   /** 'tono': estilo neón de la landing (solo cambia lo visual). */
   skin?: 'tono';
   /** Si se pasa, reemplaza el titulo grande de la cabecera. */
@@ -113,9 +113,11 @@ export function Shell({
         </nav>
         {links.length > 0 && (
           <div className="mt-6 flex flex-col gap-1 border-t border-white/[0.07] px-3 pt-4">
-            {links.map(([to, label, icon]) => (
+            {links.map(([to, label, icon, hint]) => (
               <Link key={to} to={to} target="_blank" className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm text-slate-400 transition hover:bg-white/5 hover:text-slate-100">
-                <Icon name={icon} className="h-4 w-4" />{label}<Icon name="external" className="ml-auto h-3.5 w-3.5 opacity-60" />
+                <Icon name={icon} className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 leading-tight">{label}{hint && <small className="mt-0.5 block text-[11px] text-slate-500">{hint}</small>}</span>
+                <Icon name="external" className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" />
               </Link>
             ))}
           </div>
