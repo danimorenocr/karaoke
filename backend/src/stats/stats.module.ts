@@ -11,6 +11,7 @@ import { EventsService } from './events.service';
 import { MetricsService } from './metrics.service';
 import { PlansService } from '../plans/plans.service';
 import { Range, StatsService } from './stats.service';
+import { RatingsService, StarsFilter } from './ratings.service';
 
 const parseRange = (r: string): Range => (['yesterday', 'day', '7d', '30d'].includes(r) ? (r as Range) : 'today');
 
@@ -42,6 +43,21 @@ class SuperStatsController {
     const r: Range = parseRange(range);
     const offset = Math.max(-840, Math.min(840, Number(tz) || 0));
     return this.stats.compute(businessId === 'all' ? undefined : businessId, r, offset, day);
+  }
+}
+
+/** Calificaciones de la app (1 a 5 estrellas y comentario) que dejan los clientes desde la mesa (super admin). */
+@Controller('super/ratings')
+@UseGuards(AuthGuard)
+@Roles('SUPER_ADMIN')
+class SuperRatingsController {
+  constructor(private ratings: RatingsService) {}
+
+  @Get()
+  get(@Query('business') business = 'all', @Query('stars') stars = '', @Query('comments') comments = '', @Query('page') page = '1') {
+    const s: StarsFilter = stars === 'low' ? 'low' : /^[1-5]$/.test(stars) ? (Number(stars) as 1 | 2 | 3 | 4 | 5) : undefined;
+    const id = business !== 'all' && /^[\w-]{1,40}$/.test(business) ? business : undefined;
+    return this.ratings.list({ businessId: id, stars: s, onlyComments: comments === '1', page: Number(page) || 1 });
   }
 }
 
@@ -98,8 +114,8 @@ class SuperMetricsController {
 @Global()
 @Module({
   imports: [YoutubeModule],
-  controllers: [AdminStatsController, SuperStatsController, SuperDownloadsController, SuperMetricsController],
-  providers: [EventsService, MetricsService, StatsService, DownloadStatsService, CookieAlertService, Mailer],
+  controllers: [AdminStatsController, SuperStatsController, SuperRatingsController, SuperDownloadsController, SuperMetricsController],
+  providers: [EventsService, MetricsService, StatsService, RatingsService, DownloadStatsService, CookieAlertService, Mailer],
   exports: [EventsService, MetricsService, CookieAlertService],
 })
 export class StatsModule {}

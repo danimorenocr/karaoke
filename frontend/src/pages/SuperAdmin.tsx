@@ -6,6 +6,7 @@ import { EXPERIENCES } from '../experiences';
 import { useLiveStats } from '../landing/config';
 import PaymentSettingsForm from '../components/PaymentSettingsForm';
 import StatsPanel from '../components/StatsPanel';
+import AppRatings from '../components/AppRatings';
 import DownloadStats, { CookieAlert } from '../components/DownloadStats';
 import { ACCENT, Badge, Btn, Card, Dialog, Empty, Field, Icon, NavItem, Shell } from '../components/kit';
 
@@ -55,10 +56,11 @@ function Health() {
   );
 }
 
-type Tab = 'overview' | 'events' | 'downloads' | 'businesses' | 'payments' | 'plans';
+type Tab = 'overview' | 'events' | 'ratings' | 'downloads' | 'businesses' | 'payments' | 'plans';
 const NAV: NavItem[] = [
   { id: 'overview', label: 'Resumen', icon: 'home' },
   { id: 'events', label: 'Eventos', icon: 'chart' },
+  { id: 'ratings', label: 'Calificaciones', icon: 'star' },
   { id: 'downloads', label: 'Descargas y uso', icon: 'music' },
   { id: 'businesses', label: 'Establecimientos', icon: 'store' },
   { id: 'payments', label: 'Pagos', icon: 'card' },
@@ -67,6 +69,7 @@ const NAV: NavItem[] = [
 const HERO: Record<Tab, [string, string]> = {
   overview: ['Resumen', 'Estado general de la plataforma y de todos los establecimientos.'],
   events: ['Eventos', 'Gráficas de actividad de todos los establecimientos o de uno en particular.'],
+  ratings: ['Calificaciones de la app', 'Lo que opinan de TONO los clientes que piden canciones desde el QR.'],
   downloads: ['Descargas y uso', 'Canciones que fallan, dónde se guardan y cuánto usa cada establecimiento.'],
   businesses: ['Establecimientos', 'Crea, suspende, reactiva o elimina los bares que usan TONO.'],
   payments: ['Pagos', 'Historial de pagos confirmados de todos los establecimientos.'],
@@ -359,6 +362,8 @@ export default function SuperAdmin() {
           <StatsPanel path={`/super/stats/${statsBiz}`} />
         </div>
       )}
+
+      {tab === 'ratings' && <AppRatings businesses={list} />}
 
       {tab === 'payments' && <div className="space-y-6"><PaymentSettingsForm toast={toast} /><Payments plans={plans} run={run} toast={toast} /></div>}
       {tab === 'plans' && <Plans plans={plans} reload={loadPlans} run={run} toast={toast} />}
