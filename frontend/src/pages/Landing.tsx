@@ -262,10 +262,10 @@ export default function Landing() {
             [live?.totalRequests, 'Canciones pedidas'],
             [live?.liveTables, 'Mesas participando ahora'],
           ] as const).map(([n, label], i) => (
-            <Reveal key={label} delay={i * 120} direction="scale">
-              <div className="rounded-2xl border border-border bg-card p-4 text-center sm:p-6">
-                <div className="font-display text-3xl font-black text-neon sm:text-5xl"><CountUp value={n} /></div>
-                <div className="mt-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground sm:text-xs">{label}</div>
+            <Reveal key={label} delay={i * 120} direction="scale" className="min-w-0">
+              <div className="h-full min-w-0 rounded-2xl border border-border bg-card px-2 py-4 text-center sm:p-6">
+                <div className="font-display text-2xl font-black tabular-nums leading-none text-neon sm:text-5xl"><CountUp value={n} /></div>
+                <div className="mt-2 text-[9px] font-bold uppercase leading-tight tracking-wide text-muted-foreground [overflow-wrap:anywhere] [hyphens:auto] sm:text-xs sm:tracking-widest">{label}</div>
               </div>
             </Reveal>
           ))}
