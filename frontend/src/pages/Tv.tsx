@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import TonoMark from '../components/TonoMark';
 import { api, connectSocket } from '../lib/api';
+import { INTERLUDE_TRACK, createInterludeAudio } from '../lib/interludeAudio';
 
 declare global {
   interface Window {
@@ -256,6 +257,7 @@ export default function Tv() {
         armedRef.current = false;
         setReplaced(true);
         stopAll();
+        stopInterludeMusic();
         return;
       }
       if (name === 'disconnect') setOnline(false);
@@ -339,6 +341,18 @@ export default function Tv() {
     });
   }
 
+  // ---- Musica de fondo del interlude ----
+  const musicRef = useRef<HTMLAudioElement>(null);
+  const musicCtl = useRef<ReturnType<typeof createInterludeAudio> | null>(null);
+  function music() {
+    if (!musicCtl.current) musicCtl.current = createInterludeAudio(() => musicRef.current);
+    return musicCtl.current;
+  }
+  /** Apaga la pista con un micro-fade (o en seco) para que no quede sonando encima de la cancion. */
+  function stopInterludeMusic(clean = true) { music().stop(clean); }
+  /** Arranca la pista en loop y programa el fade out con el tiempo que de verdad le queda al interlude. */
+  function startInterludeMusic(msLeft: number) { music().start(msLeft); }
+
   async function start() {
     unlockAudio();
     armedRef.current = true;
@@ -418,6 +432,17 @@ export default function Tv() {
   useEffect(() => { if (scorePhase) chime('score'); }, [scorePhase]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (bannerPhase) chime('in'); }, [bannerPhase]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (fallbackInterlude && !blocked) chime('next'); }, [fallbackInterlude]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Musica de fondo del interlude: arranca con la pausa entre canciones y se apaga antes de que suene la siguiente.
+  // El fade se calcula con lo que de verdad le queda al interlude (bar.start + bar.ms), no con un valor fijo.
+  // Si el interlude se salta (otra pantalla toma el control, el DJ pasa la cancion, se acaba la cola) el
+  // cleanup corta la pista con un micro-fade: nunca queda sonando encima de la cancion.
+  useEffect(() => {
+    if (!armed || !interludeOn || !hold || !bar) { stopInterludeMusic(); return; }
+    const left = bar.start + bar.ms - Date.now();
+    if (left < 500) return; // ya casi termina: no vale la pena arrancar
+    startInterludeMusic(left);
+    return () => stopInterludeMusic();
+  }, [armed, interludeOn, hold, bar?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!transition) return;
     const t = setTimeout(() => setSlow(true), 15000);
@@ -464,6 +489,8 @@ export default function Tv() {
       )}
       <div className="absolute inset-0">
         <div ref={hostRef} className="absolute inset-x-0 bottom-0 top-[8vh] [&>iframe]:h-full [&>iframe]:w-full" />
+        {/* Musica de fondo del interlude (en loop); el volumen y el fade los maneja el efecto de arriba */}
+        <audio ref={musicRef} src={INTERLUDE_TRACK} loop preload="auto" />
         {/* Videos de la biblioteca local del bar: se muestra solo cuando la cancion actual es local */}
         <video
           ref={videoRef}
