@@ -352,9 +352,6 @@ export default function Tv() {
   function stopInterludeMusic(clean = true) { music().stop(clean); }
   /** Arranca la pista en loop y programa el fade out con el tiempo que de verdad le queda al interlude. */
   function startInterludeMusic(msLeft: number) { music().start(msLeft); }
-  // La pista se baja a memoria al montar la pantalla: cuando termine la primera cancion ya esta lista y
-  // arranca sin esperar a la red del local.
-  useEffect(() => { music().preload(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function start() {
     unlockAudio();
@@ -435,18 +432,17 @@ export default function Tv() {
   useEffect(() => { if (scorePhase) chime('score'); }, [scorePhase]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (bannerPhase) chime('in'); }, [bannerPhase]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (fallbackInterlude && !blocked) chime('next'); }, [fallbackInterlude]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Musica de fondo del interlude: arranca en el instante en que termina la cancion (no cuando el backend
-  // ya entrego la siguiente, que es lo que hacia sentir el hueco) y se apaga antes de que suene la siguiente.
+  // Musica de fondo del interlude: arranca con la pausa entre canciones y se apaga antes de que suene la siguiente.
   // El fade se calcula con lo que de verdad le queda al interlude (bar.start + bar.ms), no con un valor fijo.
   // Si el interlude se salta (otra pantalla toma el control, el DJ pasa la cancion, se acaba la cola) el
   // cleanup corta la pista con un micro-fade: nunca queda sonando encima de la cancion.
   useEffect(() => {
-    if (!armed || !interludeOn || !bar || !transition) { stopInterludeMusic(); return; }
+    if (!armed || !interludeOn || !hold || !bar) { stopInterludeMusic(); return; }
     const left = bar.start + bar.ms - Date.now();
     if (left < 500) return; // ya casi termina: no vale la pena arrancar
     startInterludeMusic(left);
     return () => stopInterludeMusic();
-  }, [armed, interludeOn, !!bar, transition, bar?.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [armed, interludeOn, hold, bar?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!transition) return;
     const t = setTimeout(() => setSlow(true), 15000);
